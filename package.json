@@ -1,0 +1,22 @@
+{
+  "name": "sporecloak",
+  "version": "1.0.0",
+  "private": true,
+  "description": "СПОРОПЛАЩ — пиксельный экшен-рогалик-метроидвания про шампиньон в плаще (трёхцветный мир)",
+  "scripts": {
+    "check": "node scripts/check-repo.mjs",
+    "serve": "npx --yes http-server www -p 5173 -c-1",
+    "add:android": "cap add android",
+    "sync": "cap sync android",
+    "patch": "node scripts/patch-android.mjs",
+    "open": "cap open android",
+    "apk": "npm run check && npm run sync && npm run patch && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}
