@@ -1,0 +1,14 @@
+# .gitignore
+node_modules/
+android/
+ios/
+dist/
+.gradle/
+*.apk
+*.aab
+*.keystore
+*.jks
+local.properties
+.DS_Store
+.idea/
+.vscode/
