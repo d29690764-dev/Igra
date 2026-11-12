@@ -1,12 +1,13 @@
 // scripts/patch-android.mjs
-// Делает android-проект игровым: ландшафт, immersive fullscreen, чёрный фон,
-// вибро-разрешение и пиксельная иконка-шампиньон (без внешних зависимостей).
-import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
+// Ландшафт, immersive fullscreen, чёрный фон, вибро и пиксельная иконка-шампиньон.
+// Ресурсы пишутся так, чтобы не создавать дубликатов с шаблоном Capacitor.
+import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 
 const ROOT = process.cwd();
 const AND = join(ROOT, 'android');
+const RES = join(AND, 'app/src/main/res');
 const cfg = JSON.parse(readFileSync(join(ROOT, 'capacitor.config.json'), 'utf8'));
 const APP_ID = cfg.appId || 'com.mycelium.sporecloak';
 const APP_NAME = cfg.appName || 'Спороплащ';
@@ -19,7 +20,7 @@ function edit(file, fn) {
   catch (e) { console.warn('skip', file, e.message); return false; }
 }
 
-/* 1. Манифест */
+/* ---------- 1. Манифест ---------- */
 edit('app/src/main/AndroidManifest.xml', (s) => {
   if (!s.includes('android.permission.VIBRATE'))
     s = s.replace('<application', '<uses-permission android:name="android.permission.VIBRATE" />\n    <application');
@@ -33,8 +34,8 @@ edit('app/src/main/AndroidManifest.xml', (s) => {
   return s;
 });
 
-/* 2. Строки */
-const strPath = join(AND, 'app/src/main/res/values/strings.xml');
+/* ---------- 2. Строки ---------- */
+const strPath = join(RES, 'values/strings.xml');
 if (existsSync(strPath)) {
   writeFileSync(strPath, `<?xml version='1.0' encoding='utf-8'?>
 <resources>
@@ -47,8 +48,8 @@ if (existsSync(strPath)) {
   console.log('patched strings.xml');
 }
 
-/* 3. Тема */
-const stylePath = join(AND, 'app/src/main/res/values/styles.xml');
+/* ---------- 3. Тема (только литеральные цвета, без @color) ---------- */
+const stylePath = join(RES, 'values/styles.xml');
 if (existsSync(stylePath)) {
   writeFileSync(stylePath, `<?xml version='1.0' encoding='utf-8'?>
 <resources>
@@ -77,7 +78,7 @@ if (existsSync(stylePath)) {
   console.log('patched styles.xml');
 }
 
-/* 4. Immersive activity */
+/* ---------- 4. Immersive activity ---------- */
 const actPath = join(AND, 'app/src/main/java', ...APP_ID.split('.'), 'MainActivity.java');
 if (existsSync(actPath)) {
   writeFileSync(actPath, `package ${APP_ID};
@@ -114,10 +115,12 @@ public class MainActivity extends BridgeActivity {
   console.log('patched MainActivity.java');
 }
 
-/* 5. PNG без зависимостей */
-const CRCT = (() => { const t = new Uint32Array(256);
+/* ---------- 5. PNG без зависимостей ---------- */
+const CRCT = (() => {
+  const t = new Uint32Array(256);
   for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; }
-  return t; })();
+  return t;
+})();
 function crc32(buf) { let c = 0xFFFFFFFF; for (let i = 0; i < buf.length; i++) c = CRCT[(c ^ buf[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
 function chunk(type, data) {
   const len = Buffer.alloc(4); len.writeUInt32BE(data.length, 0);
@@ -153,7 +156,7 @@ const LOGO = [
   '.wwwwwwwwwwwwww.'];
 function logo(size, pad) {
   const buf = Buffer.alloc(size * size * 4);
-  const cell = Math.max(1, Math.floor(size * (pad || 0.82) / 16));
+  const cell = Math.max(1, Math.floor(size * pad / 16));
   const off = Math.floor((size - cell * 16) / 2);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const i = (y * size + x) * 4; let c = K;
@@ -166,48 +169,87 @@ function logo(size, pad) {
   }
   return png(size, size, buf);
 }
+
+/* ---------- 6. Иконки: PNG только в плотностные mipmap ---------- */
+const DENS = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
+const ADAPTIVE = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+</adaptive-icon>
+`;
 try {
-  const res = join(AND, 'app/src/main/res');
-  const dens = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
-  if (existsSync(res)) {
-    for (const d of readdirSync(res)) {
-      const dir = join(res, d);
-      if (d.startsWith('mipmap')) {
-        const key = d.split('-')[1] || 'mdpi';
-        const s = dens[key] || 96;
-        const data = logo(s, 0.9);
-        for (const n of ['ic_launcher.png', 'ic_launcher_round.png'])
-          writeFileSync(join(dir, n), data);
+  if (existsSync(RES)) {
+    for (const d of readdirSync(RES)) {
+      const dir = join(RES, d);
+      const m = /^mipmap-(mdpi|hdpi|xhdpi|xxhdpi|xxxhdpi)$/.exec(d);
+      if (m) {
+        const s = DENS[m[1]];
+        const legacy = logo(s, 0.90);
+        writeFileSync(join(dir, 'ic_launcher.png'), legacy);
+        writeFileSync(join(dir, 'ic_launcher_round.png'), legacy);
+        writeFileSync(join(dir, 'ic_launcher_foreground.png'), logo(s, 0.62));
         console.log('icon', d, s);
+        continue;
+      }
+      if (/^mipmap-anydpi/.test(d)) {
+        for (const f of readdirSync(dir)) {
+          if (f.endsWith('.png')) { unlinkSync(join(dir, f)); console.log('removed stray png', d + '/' + f); }
+        }
+        writeFileSync(join(dir, 'ic_launcher.xml'), ADAPTIVE);
+        writeFileSync(join(dir, 'ic_launcher_round.xml'), ADAPTIVE);
+        console.log('adaptive icon', d);
+        continue;
       }
       if (d.startsWith('drawable') && existsSync(join(dir, 'splash.png'))) {
         writeFileSync(join(dir, 'splash.png'), logo(320, 0.42));
         console.log('splash', d);
       }
     }
-    const ic = join(res, 'mipmap-anydpi-v26');
-    if (existsSync(ic)) {
-      for (const f of readdirSync(ic)) {
-        if (!f.endsWith('.xml')) continue;
-        writeFileSync(join(ic, f), `<?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background"/>
-    <foreground android:drawable="@mipmap/ic_launcher"/>
-</adaptive-icon>
-`, 'utf8');
-      }
-    }
   }
 } catch (e) { console.warn('icon step skipped:', e.message); }
 
-/* 6. Цвета */
-mkdirSync(join(AND, 'app/src/main/res/values'), { recursive: true });
-writeFileSync(join(AND, 'app/src/main/res/values/colors.xml'), `<?xml version='1.0' encoding='utf-8'?>
+/* ---------- 7. Цвет фона иконки: ровно одно определение ---------- */
+try {
+  const valuesDir = join(RES, 'values');
+  if (existsSync(valuesDir)) {
+    writeFileSync(join(valuesDir, 'ic_launcher_background.xml'), `<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="colorPrimary">#000000</color>
-    <color name="colorPrimaryDark">#000000</color>
-    <color name="colorAccent">#39FF6A</color>
     <color name="ic_launcher_background">#000000</color>
 </resources>
 `, 'utf8');
+    for (const f of readdirSync(valuesDir)) {
+      if (!f.endsWith('.xml') || f === 'ic_launcher_background.xml') continue;
+      const p = join(valuesDir, f);
+      const before = readFileSync(p, 'utf8');
+      const after = before.replace(/[ \t]*<color\s+name="ic_launcher_background"\s*>[^<]*<\/color>\s*\r?\n?/g, '');
+      if (after !== before) {
+        writeFileSync(p, after, 'utf8');
+        console.log('removed duplicate ic_launcher_background from', f);
+      }
+    }
+    console.log('icon background color normalized');
+  }
+} catch (e) { console.warn('color step skipped:', e.message); }
+
+/* ---------- 8. Отчёт по ресурсам ---------- */
+try {
+  const valuesDir = join(RES, 'values');
+  const seen = new Map();
+  let dups = 0;
+  for (const f of readdirSync(valuesDir)) {
+    if (!f.endsWith('.xml')) continue;
+    const s = readFileSync(join(valuesDir, f), 'utf8');
+    const re = /<(color|string|style|dimen|bool|integer)\s+name="([^"]+)"/g;
+    let mm;
+    while ((mm = re.exec(s)) !== null) {
+      const id = mm[1] + '/' + mm[2];
+      if (seen.has(id)) { console.warn('DUPLICATE', id, 'в', seen.get(id), 'и', f); dups++; }
+      else seen.set(id, f);
+    }
+  }
+  console.log(dups ? 'ВНИМАНИЕ: найдены дубликаты ресурсов' : 'дубликатов ресурсов нет');
+} catch (e) { console.warn('report skipped:', e.message); }
+
+mkdirSync(join(RES, 'values'), { recursive: true });
 console.log('Android patch complete.');
