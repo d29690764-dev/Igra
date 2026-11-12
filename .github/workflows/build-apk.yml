@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     env:
       KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
       KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -34,36 +34,92 @@ jobs:
           node-version: '22'
 
       - name: Проверка структуры репозитория
+        shell: bash
         run: |
           if [ -f scripts/check-repo.mjs ]; then
             node scripts/check-repo.mjs
           else
-            echo "scripts/check-repo.mjs не найден - проверка пропущена, сборка продолжается"
+            echo "scripts/check-repo.mjs не найден - проверка пропущена"
           fi
 
-      - name: JDK 21
+      - name: JDK 17 и 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: |
+            17
+            21
 
-      - name: Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Android SDK (предустановлен на раннере)
+        shell: bash
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK" ]; then SDK="$HOME/android-sdk"; mkdir -p "$SDK"; fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "SDK = $SDK"
+          ls "$SDK" || true
+          SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SM" ]; then
+            FOUND="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1 || true)"
+            if [ -n "$FOUND" ]; then SM="$FOUND"; fi
+          fi
+          if [ ! -x "$SM" ]; then
+            echo "cmdline-tools не найдены - ставлю стабильную 12.0"
+            curl -fsSL -o /tmp/clt.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            mkdir -p "$SDK/cmdline-tools"
+            unzip -q /tmp/clt.zip -d /tmp/clt
+            rm -rf "$SDK/cmdline-tools/latest"
+            mv /tmp/clt/cmdline-tools "$SDK/cmdline-tools/latest"
+            SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          echo "SM=$SM" >> "$GITHUB_ENV"
+          echo "sdkmanager = $SM"
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          "$JAVA_HOME/bin/java" -version 2>&1 | head -1
+          yes | "$SM" --sdk_root="$SDK" --licenses > /tmp/lic.log 2>&1 || echo "приём лицензий вернул ненулевой код - не критично"
+          tail -4 /tmp/lic.log || true
 
-      - name: SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+      - name: SDK пакеты
+        shell: bash
+        run: |
+          SDK="$ANDROID_HOME"
+          SM="$SM"
+          if [ ! -x "$SM" ]; then SM="$(command -v sdkmanager || true)"; fi
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          NEED=""
+          [ -d "$SDK/platforms/android-35" ] || NEED="$NEED platforms;android-35"
+          [ -d "$SDK/build-tools/35.0.0" ] || NEED="$NEED build-tools;35.0.0"
+          [ -d "$SDK/platform-tools" ] || NEED="$NEED platform-tools"
+          if [ -n "$NEED" ] && [ -n "$SM" ]; then
+            echo "доустанавливаю:$NEED"
+            yes | "$SM" --sdk_root="$SDK" $NEED || echo "не вышло - Gradle попробует скачать сам"
+          else
+            echo "нужные пакеты уже на месте"
+          fi
+          echo "--- platforms ---"; ls "$SDK/platforms" 2>/dev/null || true
+          echo "--- build-tools ---"; ls "$SDK/build-tools" 2>/dev/null || true
 
       - name: Install deps
         run: npm install --no-audit --no-fund
 
       - name: Generate Android project
+        shell: bash
         run: |
           if [ ! -d android ]; then npx cap add android; fi
 
       - name: Sync web assets
         run: npx cap sync android
 
+      - name: local.properties
+        shell: bash
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+          cat android/local.properties
+
       - name: Patch Android
+        shell: bash
         run: |
           if [ -f scripts/patch-android.mjs ]; then
             node scripts/patch-android.mjs
@@ -72,10 +128,15 @@ jobs:
           fi
 
       - name: Build debug APK
+        shell: bash
         run: |
+          export JAVA_HOME="${JAVA_HOME_21_X64:-$JAVA_HOME}"
+          "$JAVA_HOME/bin/java" -version 2>&1 | head -1
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace -Dorg.gradle.jvmargs=-Xmx2g
+          ./gradlew assembleDebug --no-daemon --stacktrace \
+            -Dorg.gradle.jvmargs=-Xmx2g \
+            -Pandroid.builder.sdkDownload=true
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -87,14 +148,17 @@ jobs:
 
       - name: Ссылка на APK в отчёт
         if: success()
+        shell: bash
         run: |
           echo "### APK готов" >> "$GITHUB_STEP_SUMMARY"
-          echo "Внизу этой страницы, раздел **Artifacts** -> **sporecloak-debug-apk**." >> "$GITHUB_STEP_SUMMARY"
-          echo "Скачается ZIP. Распакуй его и установи app-debug.apk." >> "$GITHUB_STEP_SUMMARY"
+          echo "Внизу страницы раздел **Artifacts** -> **sporecloak-debug-apk**." >> "$GITHUB_STEP_SUMMARY"
+          echo "Скачается ZIP. Распакуй и установи app-debug.apk." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build signed release APK
         if: ${{ env.KEYSTORE_BASE64 != '' }}
+        shell: bash
         run: |
+          export JAVA_HOME="${JAVA_HOME_21_X64:-$JAVA_HOME}"
           echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
           cd android
           ./gradlew assembleRelease --no-daemon \
