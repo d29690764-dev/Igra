@@ -105,3 +105,4 @@ td:first-child{color:var(--g);white-space:nowrap}
 #rotate{position:absolute;inset:0;z-index:90;display:none;align-items:center;justify-content:center;text-align:center;
  background:#000;padding:8%}
 body.rot #rotate{display:flex}
+ 
