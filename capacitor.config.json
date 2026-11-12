@@ -1,0 +1,13 @@
+{
+  "appId": "com.mycelium.sporecloak",
+  "appName": "Спороплащ",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#000000",
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": true
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
