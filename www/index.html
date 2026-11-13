@@ -1,141 +1,133 @@
-<!-- www/index.html -->
 <!DOCTYPE html>
+<!-- www/index.html  ·  ШАМПИНЬОНУС v2
+     НОВЫЙ ФАЙЛ: www/js/art.js  — обязательно создай его (блок 5).
+     Остальные файлы заменяют старые по тем же путям.
+     Порядок скриптов внизу менять нельзя. -->
 <html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#000000">
-<meta name="color-scheme" content="dark">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>СПОРОПЛАЩ — тихая гниль леса</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/pixelify-sans@5/index.css">
+<meta name="theme-color" content="#0d1a18">
+<meta name="color-scheme" content="dark light">
+<title>Шампиньонус — Тихая Гниль Леса</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/comfortaa@5/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/nunito@5/index.css">
 <link rel="stylesheet" href="css/style.css">
-<!--
-  СТРУКТУРА ПАПКИ www/  (пути вписывать ровно так, с папками)
-
-  www/index.html
-  www/css/style.css
-  www/js/core.js      константы, утилиты, дизеринг, шрифт, звук, сохранение, ввод
-  www/js/levels.js    шаблоны локаций, генерация леса, статичный слой тайлов
-  www/js/player.js    состояние мира, физика, шампиньон, бой, смерть/победа
-  www/js/enemies.js   мухоморы и твари, босс, снаряды, добыча, реликвии, переходы
-  www/js/sprites.js   иконки и все спрайты
-  www/js/render.js    фон, параллакс, HUD, карта, баннер, финальный рендер
-  www/js/ui.js        меню, настройки, кодекс, игровой цикл, запуск
-
-  ПОРЯДОК ПОДКЛЮЧЕНИЯ НИЖЕ МЕНЯТЬ НЕЛЬЗЯ.
--->
 </head>
 <body>
-<div id="stage">
-  <div id="frame">
-    <canvas id="screen" width="480" height="270"></canvas>
+<div id="stage"><div id="frame">
+  <canvas id="screen" width="960" height="540"></canvas>
 
-    <div id="topbar">
-      <button class="tb" id="btnSound" title="Звук">&#9834;</button>
-      <button class="tb" id="btnPause" title="Пауза">&#10073;&#10073;</button>
-    </div>
-
-    <div id="pad" class="touch">
-      <div id="stick"><div id="knob"></div></div>
-      <div id="acts">
-        <button class="ab" id="bSpec">СПОРА</button>
-        <button class="ab big" id="bDash">РЫВОК</button>
-        <button class="ab" id="bAtk">УДАР</button>
-        <button class="ab big" id="bJump">ПРЫЖОК</button>
-      </div>
-    </div>
-
-    <div class="ov on" id="ovTitle"><div class="panel">
-      <h1>СПОРОПЛАЩ</h1>
-      <div class="sub">ТИХАЯ ГНИЛЬ ЛЕСА</div>
-      <button class="btn" id="bPlay">НАЧАТЬ ЗАБЕГ</button>
-      <button class="btn" id="bMyc">МИЦЕЛИЙ</button>
-      <button class="btn" id="bCodex">КОДЕКС ЛЕСА</button>
-      <button class="btn" id="bCfg">НАСТРОЙКИ</button>
-      <div class="hint" id="titleInfo"></div>
-    </div></div>
-
-    <div class="ov" id="ovPause"><div class="panel" style="min-width:min(320px,90%)">
-      <h2>ПАУЗА</h2>
-      <button class="btn" id="bResume">ПРОДОЛЖИТЬ</button>
-      <button class="btn" id="bMap">КАРТА ЛЕСА</button>
-      <button class="btn" id="bCfg2">НАСТРОЙКИ</button>
-      <button class="btn" id="bRestart">НАЧАТЬ ЗАБЕГ ЗАНОВО</button>
-      <button class="btn" id="bQuit">ВЫЙТИ В МЕНЮ</button>
-      <div class="hint" id="pauseInfo"></div>
-    </div></div>
-
-    <div class="ov" id="ovCfg"><div class="panel" style="min-width:min(420px,92%)">
-      <h2>НАСТРОЙКИ</h2>
-      <h3>СЛОЖНОСТЬ</h3>
-      <div class="seg" id="segDiff"></div>
-      <div class="hint" id="diffDesc"></div>
-      <h3>ОЩУЩЕНИЯ</h3>
-      <div class="seg" id="segToggles"></div>
-      <div class="rule"></div>
-      <button class="btn sm" id="bWipe">СТЕРЕТЬ ВЕСЬ ПРОГРЕСС</button>
-      <button class="btn" id="bCfgBack">НАЗАД</button>
-    </div></div>
-
-    <div class="ov" id="ovMyc"><div class="panel" style="min-width:min(520px,94%)">
-      <h2>МИЦЕЛИЙ</h2>
-      <p>Споры, принесённые из забега, прорастают в грибницу и делают следующий забег сильнее.</p>
-      <div class="rule"></div>
-      <div class="badge" id="mycBal">МИЦЕЛИЙ: 0</div>
-      <div id="upList"></div>
-      <button class="btn" id="bMycBack">НАЗАД</button>
-    </div></div>
-
-    <div class="ov" id="ovCodex"><div class="panel" style="min-width:min(620px,94%)">
-      <h2>КОДЕКС ЛЕСА</h2>
-      <h3>УПРАВЛЕНИЕ</h3><table id="ctrlTable"></table>
-      <h3>ОБЫЧАИ ГРИБНИЦЫ</h3><table id="tipTable"></table>
-      <h3>ТВАРИ ПОДЛЕСКА</h3><table id="foeTable"></table>
-      <h3>СПОСОБНОСТИ</h3><table id="abilTable"></table>
-      <button class="btn" id="bCodexBack">НАЗАД</button>
-    </div></div>
-
-    <div class="ov" id="ovRelic"><div class="panel">
-      <h2>ДАР ГРИБНИЦЫ</h2>
-      <p class="hint" style="margin:0 0 .8em">Выбери одну реликвию. Она останется с тобой до конца забега.</p>
-      <div class="cards" id="relicCards"></div>
-    </div></div>
-
-    <div class="ov" id="ovDead"><div class="panel" style="min-width:min(420px,92%)">
-      <h1 style="font-size:clamp(20px,5.4vmin,34px)">ТЫ УВЯЛ</h1>
-      <div class="sub" id="deadSub">ГНИЛЬ ПРИНЯЛА ТЕБЯ</div>
-      <div class="stats" id="deadStats"></div>
-      <button class="btn" id="bAgain">НОВЫЙ ЗАБЕГ</button>
-      <button class="btn" id="bDeadMyc">ВЛОЖИТЬ МИЦЕЛИЙ</button>
-      <button class="btn" id="bDeadMenu">В МЕНЮ</button>
-    </div></div>
-
-    <div class="ov" id="ovWin"><div class="panel" style="min-width:min(440px,92%)">
-      <h1 style="font-size:clamp(20px,5.4vmin,34px)">МАТЕРЬ ПОВЕРЖЕНА</h1>
-      <div class="sub" id="winSub">ЛЕС ЗАТИХ</div>
-      <div class="stats" id="winStats"></div>
-      <button class="btn" id="bDeeper">СПУСТИТЬСЯ ГЛУБЖЕ</button>
-      <button class="btn" id="bWinMenu">В МЕНЮ</button>
-    </div></div>
-
-    <div class="ov clear" id="ovMap">
-      <button class="btn sm" id="bMapBack" style="width:auto;margin:0 0 3% 3%">ЗАКРЫТЬ КАРТУ</button>
-    </div>
-
-    <div id="rotate"><div>
-      <h2>ПОВЕРНИ УСТРОЙСТВО</h2>
-      <p class="hint">Спороплащ живёт в горизонтальном лесу.<br>Поверни телефон боком.</p>
-    </div></div>
+  <div id="topbar">
+    <button class="tb" id="btnSound" title="Звук">&#9834;</button>
+    <button class="tb" id="btnPause" title="Пауза">&#10073;&#10073;</button>
   </div>
-</div>
+
+  <div id="pad" class="touch">
+    <div id="stick"><div id="knob"></div></div>
+    <div id="acts">
+      <button class="ab" id="bSpec">ЧИХ</button>
+      <button class="ab big" id="bDash">РЫВОК</button>
+      <button class="ab" id="bAtk">УДАР</button>
+      <button class="ab big" id="bJump">ПРЫЖ</button>
+    </div>
+  </div>
+
+  <div id="dlg">
+    <div class="dlgFace"><canvas id="dlgFace" width="112" height="112"></canvas></div>
+    <div class="dlgBody">
+      <div class="dlgName" id="dlgName"></div>
+      <div class="dlgText" id="dlgText"></div>
+      <div class="dlgChoices" id="dlgChoices"></div>
+      <div class="dlgHint" id="dlgHint">↑ / тап — далее</div>
+    </div>
+  </div>
+
+  <div class="ov on" id="ovTitle"><div class="panel title">
+    <div class="crest"><canvas id="crest" width="128" height="128"></canvas></div>
+    <h1>ШАМПИНЬОНУС</h1>
+    <div class="sub">ТИХАЯ ГНИЛЬ ЛЕСА</div>
+    <button class="btn" id="bPlay">НАЧАТЬ ЗАБЕГ</button>
+    <button class="btn" id="bMyc">ГРИБНИЦА</button>
+    <button class="btn" id="bCodex">КОДЕКС ЛЕСА</button>
+    <button class="btn" id="bCfg">НАСТРОЙКИ</button>
+    <div class="hint" id="titleInfo"></div>
+  </div></div>
+
+  <div class="ov" id="ovPause"><div class="panel" style="min-width:min(340px,92%)">
+    <h2>ПРИВАЛ</h2>
+    <button class="btn" id="bResume">ПРОДОЛЖИТЬ</button>
+    <button class="btn" id="bMap">КАРТА ЛЕСА</button>
+    <button class="btn" id="bCfg2">НАСТРОЙКИ</button>
+    <button class="btn" id="bRestart">ЗАБЕГ ЗАНОВО</button>
+    <button class="btn" id="bQuit">В МЕНЮ</button>
+    <div class="hint" id="pauseInfo"></div>
+  </div></div>
+
+  <div class="ov" id="ovCfg"><div class="panel" style="min-width:min(440px,94%)">
+    <h2>НАСТРОЙКИ</h2>
+    <h3>СЛОЖНОСТЬ</h3><div class="seg" id="segDiff"></div>
+    <div class="hint" id="diffDesc"></div>
+    <h3>КАЧЕСТВО КАРТИНКИ</h3><div class="seg" id="segQual"></div>
+    <div class="hint">Больше качество — чётче силуэты и свет. Меньше — быстрее на слабых телефонах.</div>
+    <h3>ОЩУЩЕНИЯ</h3><div class="seg" id="segToggles"></div>
+    <div class="rule"></div>
+    <button class="btn sm" id="bWipe">СТЕРЕТЬ ПРОГРЕСС</button>
+    <button class="btn" id="bCfgBack">НАЗАД</button>
+  </div></div>
+
+  <div class="ov" id="ovMyc"><div class="panel" style="min-width:min(560px,95%)">
+    <h2>ГРИБНИЦА</h2>
+    <p>Споры, принесённые из забега, прорастают в грибницу. Грибница помнит всё, даже то, что ты забыл.</p>
+    <div class="rule"></div><div class="badge" id="mycBal">МИЦЕЛИЙ: 0</div>
+    <div id="upList"></div>
+    <button class="btn" id="bMycBack">НАЗАД</button>
+  </div></div>
+
+  <div class="ov" id="ovCodex"><div class="panel" style="min-width:min(680px,95%)">
+    <h2>КОДЕКС ЛЕСА</h2>
+    <div class="tabs" id="codexTabs"></div>
+    <div id="codexBody"></div>
+    <button class="btn" id="bCodexBack">НАЗАД</button>
+  </div></div>
+
+  <div class="ov" id="ovRelic"><div class="panel">
+    <h2>ДАР ГРИБНИЦЫ</h2>
+    <p class="hint" style="margin:0 0 .8em">Три дара. Один выбор. Грибница не принимает возвраты.</p>
+    <div class="cards" id="relicCards"></div>
+  </div></div>
+
+  <div class="ov" id="ovDead"><div class="panel" style="min-width:min(440px,94%)">
+    <h1 class="sm">ТЫ УВЯЛ</h1>
+    <div class="sub" id="deadSub"></div>
+    <div class="stats" id="deadStats"></div>
+    <button class="btn" id="bAgain">НОВЫЙ ЗАБЕГ</button>
+    <button class="btn" id="bDeadMyc">ВЛОЖИТЬ МИЦЕЛИЙ</button>
+    <button class="btn" id="bDeadMenu">В МЕНЮ</button>
+  </div></div>
+
+  <div class="ov" id="ovWin"><div class="panel" style="min-width:min(460px,94%)">
+    <h1 class="sm">МАТЕРЬ ПОВЕРЖЕНА</h1>
+    <div class="sub" id="winSub"></div>
+    <div class="stats" id="winStats"></div>
+    <button class="btn" id="bDeeper">СПУСТИТЬСЯ ГЛУБЖЕ</button>
+    <button class="btn" id="bWinMenu">В МЕНЮ</button>
+  </div></div>
+
+  <div class="ov clear" id="ovMap">
+    <button class="btn sm" id="bMapBack" style="width:auto;margin:0 0 3% 3%">ЗАКРЫТЬ КАРТУ</button>
+  </div>
+
+  <div id="rotate"><div><h2>ПОВЕРНИ УСТРОЙСТВО</h2>
+  <p class="hint">Лес растёт вбок. Поверни телефон горизонтально.</p></div></div>
+</div></div>
 
 <script src="js/core.js"></script>
+<script src="js/art.js"></script>
+<script src="js/sprites.js"></script>
 <script src="js/levels.js"></script>
 <script src="js/player.js"></script>
 <script src="js/enemies.js"></script>
-<script src="js/sprites.js"></script>
 <script src="js/render.js"></script>
 <script src="js/ui.js"></script>
 </body>
