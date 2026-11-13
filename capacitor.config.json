@@ -1,13 +1,11 @@
 {
   "appId": "com.mycelium.sporecloak",
-  "appName": "Спороплащ",
+  "appName": "Шампиньонус",
   "webDir": "www",
   "android": {
-    "backgroundColor": "#000000",
+    "backgroundColor": "#0d1a18",
     "allowMixedContent": false,
     "webContentsDebuggingEnabled": true
   },
-  "server": {
-    "androidScheme": "https"
-  }
+  "server": { "androidScheme": "https" }
 }
