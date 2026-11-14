@@ -130,4 +130,64 @@ const RELICS=[{id:'sharp',n:'ЗАТОЧЕННЫЙ ЗУБ БАБУШКИ',d:'+1 �
 {id:'grip',n:'ПРИЛИПАЛА-ПРИСТАЛА',d:'Удар вниз возвращает рывок и двойной прыжок',ic:'claw'},
 {id:'shell',n:'ШЛЯПКА С ПОДКЛАДКОЙ',d:'+1 маска и полное исцеление',ic:'cap'},
 {id:'reach',n:'СЕРП ДЛИНОЙ В СЛУХ',d:'Дальность удара +40%',ic:'blade'},
-{id:'symb',n:'СИМБИОЗ ПО РАСЧЁТУ',d:'Удары дают вдвое больше
+{id:'symb',n:'СИМБИОЗ ПО РАСЧЁТУ',d:'Удары дают вдвое больше зарядов',ic:'orb'},
+{id:'greed',n:'ЖАДНАЯ ГРИБНИЦА',d:'+50% спор с поверженных тварей',ic:'spore'},
+{id:'second',n:'ВТОРОЕ ДЫХАНИЕ',d:'Один раз за забег спасает от смерти',ic:'heart'},
+{id:'thorn',n:'КОЛЮЧИЙ ХАРАКТЕР',d:'Рывок наносит 2 урона тварям',ic:'thorn'}];
+function openRelic(){const pool=RELICS.filter(function(r){return run.relics.indexOf(r.id)<0;}),opts=[];
+ while(opts.length<3&&pool.length)opts.push(pool.splice(Math.floor(rnd()*pool.length),1)[0]);
+ if(!opts.length){run.spores+=40;toast('ТАЙНИК ПУСТ: +40 СПОР');return;}
+ const box=$('relicCards');box.innerHTML='';
+ opts.forEach(function(r){const el=document.createElement('div');el.className='card';
+  const c=document.createElement('canvas');c.width=64;c.height=64;
+  c.getContext('2d').drawImage(icon(r.ic),0,0,64,64);el.appendChild(c);
+  const n=document.createElement('div');n.className='nm';n.textContent=r.n;el.appendChild(n);
+  const d=document.createElement('div');d.className='ds';d.textContent=r.d;el.appendChild(d);
+  el.addEventListener('click',function(){takeRelic(r.id);});box.appendChild(el);});
+ SFX.fire();show('relic');}
+function takeRelic(id){run.relics.push(id);if(id==='shell'){player.max++;player.hp=player.max;}
+ SFX.heal();show(null);toast('РЕЛИКВИЯ: '+RELICS.filter(function(r){return r.id===id;})[0].n);
+ burst(player.x+player.w/2,player.y+player.h/2,22,PAL.gold,2.6);}
+function updProps(){const p=player,pcx=p.x+p.w/2,pcy=p.y+p.h/2;room.nearProp=null;room.nearNpc=null;
+ for(let i=0;i<room.props.length;i++){const o=room.props[i];o.ph++;
+  if(o.t==='cache'&&!o.used&&dist(pcx,pcy,o.x,o.y)<28){o.used=true;
+   const n=Math.round(ri(5,11)*luckMul());run.spores+=n;SFX.spore();burst(o.x,o.y,16,PAL.spore,2.4);toast('+'+n+' СПОР');}
+  if(o.t==='lore'&&!o.used&&dist(pcx,pcy,o.x,o.y-16)<40)room.nearProp=o;
+  if((o.t==='fire'||o.t==='shrine'||o.t==='chest')&&dist(pcx,pcy,o.x,o.y-16)<52&&(o.t==='fire'||!o.used))room.nearProp=o;}
+ for(let i=0;i<room.npcs.length;i++){const n=room.npcs[i];
+  if(dist(pcx,pcy,n.x,n.y-24)<64)room.nearNpc=n;}
+ if(room.nearNpc&&EDGE.up&&!player.climb){openDialogue(room.nearNpc.id);return;}
+ if(room.nearProp&&EDGE.up&&!player.climb){const o=room.nearProp;
+  if(o.t==='fire'){player.hp=player.max;player.charge=player.maxCharge;run.check=key(room.gx,room.gy);
+   for(const k in world.cells)world.cells[k].killed={};
+   SFX.fire();burst(o.x,o.y-16,28,PAL.gold,2.6);toast('КОСТЁР: СИЛЫ ВОССТАНОВЛЕНЫ, ЛЕС ПРОСНУЛСЯ');}
+  else if(o.t==='lore'){o.used=true;const id=LORE[o.lore].id;
+   if(save.lore.indexOf(id)<0){save.lore.push(id);persist();}
+   SFX.page();banner={t:210,title:'ЗАПИСЬ НАЙДЕНА',sub:LORE[o.lore].t,icon:'lore'};}
+  else if(o.t==='shrine'){o.used=true;const ab=['dash','djump','burst'][o.idx];run.has[ab]=true;
+   SFX.heal();shake=5;flash=4;burst(o.x,o.y-20,36,PAL.spore,3.2);
+   const info={dash:['ПАНИЧЕСКОЕ СКОЛЬЖЕНИЕ','РЫВОК — СКВОЗЬ ТВАРЕЙ И ВРАТА','dash'],
+    djump:['ГРАВИТАЦИОННЫЙ БУНТ ШЛЯПКИ','ПРЫЖОК В ВОЗДУХЕ ЕЩЁ РАЗ','wing'],
+    burst:['ЧИХАНИЕ ГРИБНИЦЫ','3 ЗАРЯДА — ВЗРЫВ ВОКРУГ СЕБЯ','burst']}[ab];
+   banner={t:210,title:info[0],sub:info[1],icon:info[2]};}
+  else if(o.t==='chest'){o.used=true;openRelic();}}}
+function goRoom(dir){if(trans>0||room.locked)return;const nk=room.exits[dir];if(!nk)return;
+ transTo=nk;transDir=dir;trans=1;SFX.door();}
+function loadRoom(k,from){room=buildRoom(world.cells[k]);
+ if(!room.visited){room.visited=true;run.rooms++;}
+ room.seen=true;for(const d in room.exits)world.cells[room.exits[d]].seen=true;
+ foes=[];projs=[];drops=[];parts=[];boss=null;room.locked=false;
+ for(let i=0;i<room.foes.length;i++){const s=room.foes[i];if(room.killed[s.i])continue;foes.push(spawnFoe(s.type,s.x,s.y,s.i));}
+ const p=player;p.vx=0;p.vy=0;p.dashT=0;p.climb=false;p.trail=[];
+ if(from==='left'){p.x=2*TILE;p.y=15*TILE-p.h;}
+ else if(from==='right'){p.x=(RW-3)*TILE-p.w;p.y=15*TILE-p.h;}
+ else if(from==='up'){p.x=19*TILE+6;p.y=2*TILE;p.vy=2;}
+ else if(from==='down'){p.x=16*TILE+4;p.y=(RH-3)*TILE-p.h;}
+ else{const s=room.props.filter(function(o){return o.t==='fire';})[0];
+  const sx=s?s.x:19*TILE,sy=s?s.y:24*TILE;p.x=safeSpawn(sx,sy)-p.w/2;p.y=sy-p.h;}
+ p.inv=Math.max(p.inv,30);
+ cam.x=clamp(p.x-VW/2,0,RW*TILE-VW);cam.y=clamp(p.y-VH/2,0,RH*TILE-VH);roomNameT=190;
+ if(room.kind==='boss'&&!room.cleared)spawnBoss();}
+function updCam(){const p=player;
+ cam.x=lerp(cam.x,clamp(p.x+p.w/2-VW/2+p.vx*13,0,RW*TILE-VW),.13);
+ cam.y=lerp(cam.y,clamp(p.y+p.h/2-VH/2+clamp(p.vy*5,-52,60),0,RH*TILE-VH),.13);}
