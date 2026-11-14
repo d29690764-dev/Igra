@@ -1,6 +1,4 @@
-// scripts/check-repo.mjs
-// Печатает реальное дерево репозитория и проверяет всё ДО долгой сборки APK.
-// Локально: node scripts/check-repo.mjs   (или npm run check)
+// scripts/check-repo.mjs  ·  версия для ШАМПИНЬОНУС v2
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -9,9 +7,7 @@ const useColor = !process.env.NO_COLOR;
 const C = useColor
   ? { g: '\x1b[32m', r: '\x1b[31m', y: '\x1b[33m', d: '\x1b[90m', b: '\x1b[1m', x: '\x1b[0m' }
   : { g: '', r: '', y: '', d: '', b: '', x: '' };
-
-const errors = [];
-const warns = [];
+const errors = [], warns = [];
 let passed = 0;
 const ok = (m) => { passed++; console.log(C.g + '  OK   ' + C.x + m); };
 const bad = (m, fix) => { errors.push({ m, fix }); console.log(C.r + '  FAIL ' + C.x + m); };
@@ -46,23 +42,24 @@ const ROOT_FILES = [
   ['scripts/patch-android.mjs', 'делает ландшафт, fullscreen и иконку']
 ];
 const JS_FILES = [
-  ['www/js/core.js', ['function mkpat', 'const SFX', 'function readEdges', 'lostpointercapture']],
-  ['www/js/levels.js', ["T('hub'", 'function genWorld', 'function buildRoom', 'r.canvas=c']],
+  ['www/js/core.js', ['const BIOMES', 'function aInit', 'const SFX', 'function readEdges', 'shampignonus.save.v2', 'lostpointercapture']],
+  ['www/js/art.js', ['function groundTile', 'function bakeTiles', 'function bakeBG', 'function bakeAllArt']],
+  ['www/js/sprites.js', ['function heroDraw', 'const HERO_LIST', 'const ICONS', 'function bakeSprites']],
+  ['www/js/levels.js', ["T('hub'", 'function genWorld', 'function buildRoom', 'r.canvas=o.c']],
   ['www/js/player.js', ['function makePlayer', 'function updPlayer', 'function hurtPlayer', 'function win(']],
   ['www/js/enemies.js', ['function updFoes', 'function updBoss', 'const RELICS', 'function updCam']],
-  ['www/js/sprites.js', ['const ICON', 'function drawHero', 'function drawBoss', 'function drawGate']],
-  ['www/js/render.js', ['function drawBG', 'function drawHUD', 'function render(', 'FADE[lv]']],
-  ['www/js/ui.js', ['function startRun', 'function buildTitle', 'function fillCodex', 'requestAnimationFrame(loop)']]
+  ['www/js/render.js', ['function drawBG', 'function drawHUD', 'function drawMapScreen', 'function render(']],
+  ['www/js/ui.js', ['const LORE', 'const DIALOG', 'function startRun', 'function buildCodex', 'requestAnimationFrame(loop)']]
 ];
 const IDS = ['screen', 'frame', 'stage', 'rotate', 'topbar', 'btnSound', 'btnPause', 'pad', 'stick', 'knob',
-  'bSpec', 'bDash', 'bAtk', 'bJump', 'ovTitle', 'ovPause', 'ovCfg', 'ovMyc', 'ovCodex', 'ovRelic',
-  'ovDead', 'ovWin', 'ovMap', 'bPlay', 'bMyc', 'bCodex', 'bCfg', 'bCfg2', 'bCfgBack', 'bMycBack',
-  'bCodexBack', 'bResume', 'bMap', 'bMapBack', 'bRestart', 'bQuit', 'bAgain', 'bDeadMyc', 'bDeadMenu',
-  'bDeeper', 'bWinMenu', 'bWipe', 'segDiff', 'segToggles', 'diffDesc', 'upList', 'mycBal',
-  'ctrlTable', 'tipTable', 'foeTable', 'abilTable', 'relicCards', 'deadSub', 'deadStats',
-  'winSub', 'winStats', 'titleInfo', 'pauseInfo'];
+  'bSpec', 'bDash', 'bAtk', 'bJump', 'dlg', 'dlgFace', 'dlgName', 'dlgText', 'dlgChoices', 'dlgHint',
+  'ovTitle', 'crest', 'ovPause', 'ovCfg', 'ovMyc', 'ovCodex', 'ovRelic', 'ovDead', 'ovWin', 'ovMap',
+  'bPlay', 'bMyc', 'bCodex', 'bCfg', 'bCfg2', 'bCfgBack', 'bMycBack', 'bCodexBack', 'bResume', 'bMap',
+  'bMapBack', 'bRestart', 'bQuit', 'bAgain', 'bDeadMyc', 'bDeadMenu', 'bDeeper', 'bWinMenu', 'bWipe',
+  'segDiff', 'segQual', 'segToggles', 'diffDesc', 'upList', 'mycBal', 'codexTabs', 'codexBody',
+  'relicCards', 'deadSub', 'deadStats', 'winSub', 'winStats', 'titleInfo', 'pauseInfo'];
 
-console.log(C.b + '\nСПОРОПЛАЩ — проверка репозитория\n' + C.x);
+console.log(C.b + '\nШАМПИНЬОНУС v2 — проверка репозитория\n' + C.x);
 head('ФАЙЛЫ, КОТОРЫЕ СЕЙЧАС ЕСТЬ В РЕПОЗИТОРИИ');
 for (const f of files) {
   if (f.dir) console.log(C.d + '  ' + f.p + '/' + C.x);
@@ -71,39 +68,34 @@ for (const f of files) {
 
 head('1. КОРЕНЬ РЕПОЗИТОРИЯ');
 for (const [p, why] of ROOT_FILES) {
-  if (has(p)) ok(p);
-  else bad('нет файла ' + p, 'Создай ' + p + ' — ' + why + '.');
+  if (has(p)) ok(p); else bad('нет файла ' + p, 'Создай ' + p + ' — ' + why + '.');
 }
-if (has('.gitignore')) ok('.gitignore'); else warn('нет .gitignore', 'Необязательно, но лучше добавить.');
+if (has('.gitignore')) ok('.gitignore'); else warn('нет .gitignore', 'Необязательно.');
 
 head('2. ИГРА В ПАПКЕ www/');
-if (has('www/index.html')) ok('www/index.html');
-else bad('нет www/index.html', 'Создай файл www/index.html и вставь HTML-блок.');
-if (has('www/css/style.css')) ok('www/css/style.css');
-else bad('нет www/css/style.css', 'Создай файл www/css/style.css и вставь CSS-блок.');
+if (has('www/index.html')) ok('www/index.html'); else bad('нет www/index.html', 'Вставь HTML-блок v2.');
+if (has('www/css/style.css')) ok('www/css/style.css'); else bad('нет www/css/style.css', 'Вставь CSS-блок v2.');
 for (const [p] of JS_FILES) {
   if (has(p)) ok(p);
-  else bad('нет ' + p, 'Создай файл с именем ровно ' + p + ' и вставь соответствующий JS-блок.');
+  else bad('нет ' + p, p === 'www/js/art.js'
+    ? 'Это НОВЫЙ файл v2. Создай www/js/art.js и вставь блок art.js целиком.'
+    : 'Создай файл с именем ровно ' + p + ' и вставь соответствующий блок.');
 }
 
 head('3. ЛИШНИЕ И НЕПРАВИЛЬНО НАЗВАННЫЕ ФАЙЛЫ');
 let stray = 0;
 for (const p of paths) {
   const low = p.toLowerCase();
-  if (/\.txt$/.test(low) && /(index|style|core|levels|player|enemies|sprites|render|ui|package|capacitor|patch|build-apk)/.test(low)) {
+  if (/\.txt$/.test(low) && /(index|style|core|art|levels|player|enemies|sprites|render|ui|package|capacitor|patch|check|build-apk)/.test(low)) {
     bad('лишнее расширение .txt: ' + p, 'Карандаш, убери .txt в конце имени, Commit.'); stray++;
   }
-  if (/(^|\/)www\/www\//.test(p)) {
-    bad('двойная папка www: ' + p, 'Карандаш, убери лишнее www/ в имени, Commit.'); stray++;
+  if (/(^|\/)www\/www\//.test(p)) { bad('двойная папка www: ' + p, 'Карандаш, убери лишнее www/, Commit.'); stray++; }
+  if (/^(index\.html|style\.css|core\.js|art\.js|levels\.js|player\.js|enemies\.js|sprites\.js|render\.js|ui\.js)$/.test(p)) {
+    bad('файл в корне вместо www/: ' + p, 'Карандаш, впиши полный путь, Commit.'); stray++;
   }
-  if (/^(index\.html|style\.css|core\.js|levels\.js|player\.js|enemies\.js|sprites\.js|render\.js|ui\.js)$/.test(p)) {
-    bad('файл в корне вместо www/: ' + p, 'Карандаш, впиши полный путь (например www/js/' + p + '), Commit.'); stray++;
-  }
-  if (/^(js|css)\//.test(p)) {
-    bad('папка вне www/: ' + p, 'Карандаш, добавь www/ в начало имени, Commit.'); stray++;
-  }
+  if (/^(js|css)\//.test(p)) { bad('папка вне www/: ' + p, 'Карандаш, добавь www/ в начало имени, Commit.'); stray++; }
   if (/^www\/js\/[^/]+\.js$/.test(p) && !JS_FILES.some(j => j[0] === p)) {
-    warn('незнакомый файл ' + p, 'Игра подключает только 7 известных js. Проверь регистр букв.'); stray++;
+    warn('незнакомый файл ' + p, 'v2 подключает ровно 8 js. Проверь регистр букв.'); stray++;
   }
 }
 if (!stray) ok('лишних и неправильно названных файлов нет');
@@ -116,7 +108,7 @@ for (const p of paths) {
   if (s.trim().length === 0) { bad('пустой файл ' + p, 'Вставь в него код целиком.'); continue; }
   if (!/\.md$/i.test(p) && /^\s*```/m.test(s)) {
     bad('в ' + p + ' остались тройные кавычки от копирования',
-      'Удали первую и последнюю строку с ``` вместе со словом после них.');
+      'Удали первую и последнюю строку с кавычками вместе со словом после них.');
   }
 }
 for (const [p, marks] of JS_FILES) {
@@ -124,8 +116,8 @@ for (const [p, marks] of JS_FILES) {
   const s = read(p) || '';
   const missing = marks.filter(m => s.indexOf(m) < 0);
   if (missing.length) {
-    bad(p + ': код вставлен не полностью',
-      'Не найдены фрагменты: ' + missing.join(', ') + '. Скопируй блок заново целиком.');
+    bad(p + ': код вставлен не полностью или это старая версия',
+      'Не найдены фрагменты: ' + missing.join(', ') + '. Скопируй блок v2 заново целиком.');
     continue;
   }
   try { new Function(s); ok(p + ' — синтаксис корректен, код полный'); }
@@ -144,22 +136,22 @@ if (html !== null) {
   let ms;
   while ((ms = reSrc.exec(html)) !== null) srcs.push(ms[1]);
   const want = JS_FILES.map(j => j[0].replace('www/', ''));
-  if (JSON.stringify(srcs) === JSON.stringify(want)) ok('все 7 скриптов подключены в правильном порядке');
+  if (JSON.stringify(srcs) === JSON.stringify(want)) ok('все 8 скриптов v2 подключены в правильном порядке');
   else bad('порядок или состав скриптов неверный: ' + (srcs.join(', ') || 'пусто'),
     'Должно быть ровно: ' + want.join(', ') + ' — в этом порядке, внизу перед </body>.');
   const inline = html.match(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi) || [];
   const big = inline.filter(b => b.replace(/<\/?script[^>]*>/gi, '').trim().length > 400);
-  if (big.length) bad('в index.html остался старый большой встроенный скрипт',
-    'Новый index.html — только разметка и 7 строк <script src=...>. Удали встроенный код.');
+  if (big.length) bad('в index.html остался старый встроенный скрипт',
+    'index.html v2 — только разметка и 8 строк <script src=...>. Удали встроенный код.');
   else ok('встроенного старого кода нет');
   const missIds = IDS.filter(id => html.indexOf('id="' + id + '"') < 0);
-  if (!missIds.length) ok('все ' + IDS.length + ' элементов интерфейса на месте');
-  else bad('не хватает элементов: ' + missIds.join(', '), 'Разметка вставлена не полностью, скопируй HTML-блок заново.');
+  if (!missIds.length) ok('все ' + IDS.length + ' элементов интерфейса v2 на месте');
+  else bad('не хватает элементов: ' + missIds.join(', '), 'Разметка старая или обрезанная. Скопируй HTML-блок v2 заново.');
 }
 const css = read('www/css/style.css');
 if (css !== null) {
-  if (/#screen/.test(css) && /\.ab/.test(css) && /#stick/.test(css)) ok('style.css полный');
-  else bad('style.css обрезан', 'Вставь CSS-блок целиком.');
+  if (/#screen/.test(css) && /\.ab/.test(css) && /#dlg/.test(css) && /--moss/.test(css)) ok('style.css v2 полный');
+  else bad('style.css обрезан или это старая версия', 'Вставь CSS-блок v2 целиком.');
 }
 
 head('6. НАСТРОЙКИ СБОРКИ');
@@ -171,17 +163,19 @@ if (pkgRaw !== null) {
     const deps = Object.assign({}, pkg.dependencies, pkg.devDependencies);
     if (deps['@capacitor/core'] && deps['@capacitor/android'] && deps['@capacitor/cli']) ok('package.json: Capacitor на месте');
     else bad('package.json: не хватает Capacitor', 'Вставь package.json целиком.');
-  } catch (e) { bad('package.json не читается как JSON — ' + e.message, 'Убери строки с ``` и вставь чистый JSON.'); }
+  } catch (e) { bad('package.json не читается как JSON — ' + e.message, 'Убери строки с кавычками и вставь чистый JSON.'); }
 }
 const capRaw = read('capacitor.config.json');
 if (capRaw !== null) {
   try {
     const cap = JSON.parse(clean(capRaw));
     if (cap.webDir === 'www') ok('capacitor.config.json: webDir = www');
-    else bad('webDir должен быть "www"', 'Иначе в APK попадёт не игра, а пустая папка.');
+    else bad('webDir должен быть "www"', 'Иначе в APK попадёт не игра.');
     if (/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/i.test(String(cap.appId || ''))) ok('appId корректен: ' + cap.appId);
-    else bad('неверный appId', 'Пример правильного: com.mycelium.sporecloak');
-  } catch (e) { bad('capacitor.config.json не читается как JSON — ' + e.message, 'Убери строки с ``` и вставь чистый JSON.'); }
+    else bad('неверный appId', 'Пример: com.mycelium.sporecloak');
+    if (String(cap.appName || '').indexOf('Шампиньонус') >= 0) ok('appName: Шампиньонус');
+    else warn('appName ещё старый', 'В capacitor.config.json поставь "appName": "Шампиньонус". appId при этом НЕ меняй — иначе сохранения не перенесутся.');
+  } catch (e) { bad('capacitor.config.json не читается как JSON — ' + e.message, 'Вставь чистый JSON.'); }
 }
 const wf = read('.github/workflows/build-apk.yml');
 if (wf !== null) {
@@ -216,16 +210,12 @@ if (errors.length) {
     console.log('\n' + (i + 1) + '. ' + C.r + e.m + C.x);
     if (e.fix) console.log('   -> ' + e.fix);
   });
-  console.log('\n' + C.d + 'Правки: открой файл -> карандаш -> исправь -> Commit changes.' + C.x);
-  console.log(C.d + 'После каждого коммита проверка и сборка запускаются заново сами.' + C.x + '\n');
+  console.log('\n' + C.d + 'Правки: открой файл -> карандаш -> исправь -> Commit changes.' + C.x + '\n');
   process.exit(1);
 }
 if (warns.length) {
   console.log('\n' + C.y + 'ПРЕДУПРЕЖДЕНИЯ (сборку не блокируют):' + C.x);
-  warns.forEach((w, i) => {
-    console.log((i + 1) + '. ' + w.m);
-    if (w.fix) console.log('   -> ' + w.fix);
-  });
+  warns.forEach((w, i) => { console.log((i + 1) + '. ' + w.m); if (w.fix) console.log('   -> ' + w.fix); });
 }
 console.log('\n' + C.g + C.b + 'Репозиторий собран правильно. Сборка APK продолжается.' + C.x);
 console.log(C.d + 'Готовый файл: внизу запуска Actions, Artifacts, sporecloak-debug-apk.' + C.x + '\n');
