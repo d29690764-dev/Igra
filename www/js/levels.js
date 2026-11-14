@@ -1,7 +1,4 @@
-// www/js/levels.js
-// Шаблоны локаций, генерация карты леса, сборка комнаты, статичный слой тайлов.
-// Легенда тайлов: '#' земля, '=' ветка-платформа, '^' шипы, '~' нить мицелия,
-// 'B' гриб-батут, 'U' восходящий поток, 'G' споровые врата (только рывок), 'X' барьер.
+// www/js/levels.js — шаблоны, генерация леса, сборка комнаты, статичный слой из атласа
 'use strict';
 const TPL={};
 function T(n,s){TPL[n]=s.split('\n').filter(function(r){return r.length>0;});}
@@ -221,6 +218,10 @@ T('arena',`
 #......................................#
 ########################################
 ########################################`);
+const FUNNY=['ПОДЛЕСОК ИМЕНИ МОКРИЦЫ','ТРИ ПНЯ И ОДНО НЕДОРАЗУМЕНИЕ','ЛИПКАЯ ЛУЖА НЕУДАЧ',
+ 'КОЛОДЕЦ ЗАБЫТЫХ ЗОНТИКОВ','ПОДВАЛ ЗАБЫВЧИВОСТИ','ОБЛАЧНЫЙ ТУПИК','КРОНА ПЕНСИОНЕРОВ-СВЕТЛЯЧКОВ',
+ 'ГАЛЕРЕЯ НЕУДАВШИХСЯ СПОР','ТРОПА, КОТОРАЯ ПЕРЕДУМАЛА','МОХОВАЯ ПРИЁМНАЯ','СКЛАД ЖЕЛУДЕЙ (ПУСТО)',
+ 'ВЕТКА СОМНИТЕЛЬНОЙ НАДЁЖНОСТИ','ЗАЛЕЖЬ ВЕЖЛИВЫХ МУХОМОРОВ','ПЕНЬКИНА ЗАВОДЬ'];
 const NAMES={hub:'КОСТЁР МИЦЕЛИЯ',shrine:'СВЯТИЛИЩЕ',chest:'ТАЙНИК ГРИБНИЦЫ',fire:'ТИХАЯ ЗАВОДЬ',boss:'СЕРДЦЕ МИЦЕЛИЯ'};
 function key(x,y){return x+','+y;}
 let world=null;
@@ -241,16 +242,20 @@ function genWorld(depth){srand((Date.now()^(depth*7919))>>>0);
   const r=mid.splice(idx,1)[0];r.kind='shrine';r.shrine=i;}
  for(let i=0;i<2&&mid.length;i++)mid.splice(Math.floor(rnd()*mid.length),1)[0].kind='chest';
  if(mid.length)mid.splice(Math.floor(mid.length/2),1)[0].kind='fire';
+ const names=FUNNY.slice();
  list.forEach(function(r){dirs.forEach(function(d,i){const n=cells[key(r.gx+d[0],r.gy+d[1])];
    if(n)r.exits[['right','left','up','down'][i]]=key(n.gx,n.gy);});
+  r.bi=biomeOf(r.gy);
   if(r.kind==='combat'){r.tpl=r.gy<0?pick(['pipe','trail','hollow']):(r.gy>0?pick(['well','thorns','hollow']):pick(['trail','hollow','thorns']));
-   r.name=(r.gy<0?'ГНИЛАЯ КРОНА':(r.gy>0?'КОРНЕВЫЕ КОЛОДЦЫ':'ПОДЛЕСОК'))+' '+(1+Math.abs(r.gx*3+r.gy));}
-  else{r.tpl=r.kind==='hub'?'hub':(r.kind==='boss'?'arena':'chamber');r.name=NAMES[r.kind];}
+   const ni=Math.floor(rnd()*names.length);r.name=names.splice(ni,1)[0]||('ЛЕС '+(1+Math.abs(r.gx*3+r.gy)));
+   r.sub=BIOMES[r.bi].id==='roots'?'КОРНЕВЫЕ КОЛОДЦЫ':(BIOMES[r.bi].id==='canopy'?'ГНИЛАЯ КРОНА':'ПОДЛЕСОК');}
+  else{r.tpl=r.kind==='hub'?'hub':(r.kind==='boss'?'arena':'chamber');r.name=NAMES[r.kind];
+   r.sub=r.kind==='boss'?'ЗДЕСЬ ЖИВЕТ МАТЕРЬ':'ТИХОЕ МЕСТО';}
   r.seed=hash2(r.gx+31,r.gy+57);});
  return{cells:cells,list:list,boss:boss,start:cells['0,0'],depth:depth};}
-function spotNear(r,ty,tx){let best=null,bs=1e9;
- for(let i=0;i<r.spots.length;i++){const s=r.spots[i],sc=Math.abs(s.ty-ty)*3+Math.abs(s.tx-tx);
-  if(sc<bs){bs=sc;best=s;}}return best||{x:19*TILE+8,y:24*TILE,tx:19,ty:24};}
+function spotNear(spots,ty,tx){let best=null,bs=1e9;
+ for(let i=0;i<spots.length;i++){const s=spots[i],sc=Math.abs(s.ty-ty)*3+Math.abs(s.tx-tx);
+  if(sc<bs){bs=sc;best=s;}}return best||{x:19*TILE+16,y:24*TILE,tx:19,ty:24};}
 function buildRoom(r){if(r.built)return r;
  const src=TPL[r.tpl],g=[];
  for(let y=0;y<RH;y++){const row=src[y]||'',a=[];for(let x=0;x<RW;x++)a.push(row[x]||'.');g.push(a);}
@@ -265,60 +270,50 @@ function buildRoom(r){if(r.built)return r;
  for(let y=1;y<=RH-3;y++)g[y][19]='~';
  if(ex.left)for(let y=2;y<=RH-3;y++)g[y][4]='~';
  if(ex.right)for(let y=2;y<=RH-3;y++)g[y][35]='~';
- r.grid=g;r.spots=[];r.air=[];r.props=[];r.foes=[];r.bouncers=[];r.gates=[];
+ r.grid=g;r.spots=[];r.air=[];r.props=[];r.foes=[];r.bouncers=[];r.gates=[];r.npcs=[];
  if(r.kind==='chest'){
   for(let x=7;x<=13;x++){g[3][x]='#';g[7][x]='#';}
   for(let y=4;y<=6;y++){g[y][13]='#';g[y][7]='G';r.gates.push({x:7*TILE,y:y*TILE});}
   for(let y=4;y<=6;y++)for(let x=8;x<=12;x++)g[y][x]='.';
   g[7][5]='=';g[7][6]='=';
-  r.props.push({t:'chest',x:10*TILE+8,y:7*TILE,ph:0,used:false});
-  r.props.push({t:'cache',x:9*TILE+8,y:6*TILE,ph:10,used:false});
-  r.props.push({t:'cache',x:11*TILE+8,y:6*TILE,ph:30,used:false});}
+  r.props.push({t:'chest',x:10*TILE+16,y:7*TILE,ph:0,used:false});
+  r.props.push({t:'cache',x:9*TILE+16,y:6*TILE,ph:10,used:false});
+  r.props.push({t:'cache',x:11*TILE+16,y:6*TILE,ph:30,used:false});}
  for(let y=3;y<RH-2;y++)for(let x=2;x<RW-2;x++){const t=g[y][x];
-  if((t==='#'||t==='=')&&g[y-1][x]==='.'&&g[y-2][x]==='.')r.spots.push({x:x*TILE+8,y:y*TILE,tx:x,ty:y});
-  if(t==='.'&&g[y-1][x]==='.'&&g[y+1][x]==='.'&&y<RH-5)r.air.push({x:x*TILE+8,y:y*TILE+8});}
+  if((t==='#'||t==='=')&&g[y-1][x]==='.'&&g[y-2][x]==='.')r.spots.push({x:x*TILE+16,y:y*TILE,tx:x,ty:y});
+  if(t==='.'&&g[y-1][x]==='.'&&g[y+1][x]==='.'&&y<RH-5)r.air.push({x:x*TILE+16,y:y*TILE+16});}
  for(let y=0;y<RH;y++)for(let x=0;x<RW;x++)if(g[y][x]==='B')r.bouncers.push({tx:x,ty:y,x:x*TILE,y:y*TILE,sq:0});
  const free=r.spots.filter(function(s){return !((s.tx<6&&s.ty>9&&s.ty<17)||(s.tx>RW-7&&s.ty>9&&s.ty<17)||s.ty<4||(s.ty>RH-6&&s.tx>14&&s.tx<26));});
- if(r.kind==='hub'||r.kind==='fire'){const s=spotNear({spots:free},24,19);r.props.push({t:'fire',x:s.x,y:s.y,ph:0});}
- if(r.kind==='shrine'){const s=spotNear({spots:free},18,19);r.props.push({t:'shrine',x:s.x,y:s.y,ph:0,idx:r.shrine,used:false});}
+ if(r.kind==='hub'||r.kind==='fire'){const s=spotNear(free,24,19);r.props.push({t:'fire',x:s.x,y:s.y,ph:0});}
+ if(r.kind==='shrine'){const s=spotNear(free,18,19);r.props.push({t:'shrine',x:s.x,y:s.y,ph:0,idx:r.shrine,used:false});}
+ if(r.kind==='hub')r.npcs.push({t:'truffle',x:12*TILE,y:24*TILE,id:'truffle'});
+ if(r.kind==='fire')r.npcs.push({t:'pugovka',x:26*TILE,y:24*TILE,id:'pugovka'});
+ if(r.kind==='combat'&&free.length&&rnd()<.42){const s=pick(free);
+  r.props.push({t:'lore',x:s.x,y:s.y,ph:0,used:false,lore:Math.floor(rnd()*LORE.length)});}
  const caches=r.kind==='hub'?2:(r.kind==='chest'?0:ri(1,3));
- for(let i=0;i<caches&&free.length;i++){const s=pick(free);r.props.push({t:'cache',x:s.x,y:s.y-6,ph:ri(0,60),used:false});}
+ for(let i=0;i<caches&&free.length;i++){const s=pick(free);r.props.push({t:'cache',x:s.x,y:s.y-10,ph:ri(0,60),used:false});}
  if(r.kind==='combat'){const d=DIFF[save.cfg.diff],n=Math.round((3+Math.min(5,r.dist))*d.cnt)+ri(0,1),pool=free.slice();
-  for(let i=0;i<n&&pool.length;i++){const s=pool.splice(Math.floor(rnd()*pool.length),1)[0];let type;const rr=rnd();
-   if(r.tpl==='pipe')type=rr<0.5?'flyer':(rr<0.75?'hopper':'spitter');
-   else if(r.tpl==='well')type=rr<0.4?'flyer':(rr<0.7?'crawler':'hopper');
-   else type=rr<0.34?'crawler':(rr<0.62?'hopper':(rr<0.85?'spitter':'brute'));
+  for(let i=0;i<n&&pool.length;i++){const s=pool.splice(Math.floor(rnd()*pool.length),1)[0];let type;const rr2=rnd();
+   if(r.tpl==='pipe')type=rr2<.5?'flyer':(rr2<.75?'hopper':'spitter');
+   else if(r.tpl==='well')type=rr2<.4?'flyer':(rr2<.7?'crawler':'hopper');
+   else type=rr2<.34?'crawler':(rr2<.62?'hopper':(rr2<.85?'spitter':'brute'));
    if(r.dist<2&&type==='brute')type='hopper';
    r.foes.push({type:type,x:s.x,y:s.y,i:i});}
-  const fl=Math.round((1+r.dist*0.4)*d.cnt);
+  const fl=Math.round((1+r.dist*.4)*d.cnt);
   for(let i=0;i<fl&&r.air.length;i++){const s=pick(r.air);r.foes.push({type:'flyer',x:s.x,y:s.y,i:r.foes.length});}}
  r.built=true;renderRoomCanvas(r);return r;}
 function solidChar(c){return c==='#'||c==='G'||c==='X';}
-function renderRoomCanvas(r){const c=document.createElement('canvas');c.width=RW*TILE;c.height=RH*TILE;
- const x=c.getContext('2d');x.imageSmoothingEnabled=false;const g=r.grid;
+function renderRoomCanvas(r){const o=mk(RW*TILE,RH*TILE),x=o.g,g=r.grid,atlas=getTiles(r.bi);
  const at=function(tx,ty){return(tx<0||ty<0||tx>=RW||ty>=RH)?'#':g[ty][tx];};
- x.fillStyle=K;x.fillRect(0,0,c.width,c.height);
+ const put=function(i,dx,dy){const c=cellRect(i);x.drawImage(atlas,c.sx,c.sy,TS,TS,dx,dy,TILE,TILE);};
  for(let ty=0;ty<RH;ty++)for(let tx=0;tx<RW;tx++){const t=g[ty][tx],px=tx*TILE,py=ty*TILE,h=hash2(tx+r.seed%97,ty+r.seed%53);
-  if(t==='#'){x.fillStyle=K;x.fillRect(px,py,TILE,TILE);
-   if(h%23===0){x.fillStyle=P.g2;x.fillRect(px+h%12,py+(h>>4)%12,3,3);}
-   if(h%37===0){x.fillStyle=P.w2;x.fillRect(px+(h>>3)%13,py+(h>>6)%13,2,2);}
-   if(!solidChar(at(tx,ty-1))){x.fillStyle=W;x.fillRect(px,py,TILE,1);x.fillStyle=G;
-    for(let i=0;i<TILE;i+=2){if(hash2(tx*16+i,ty)%5<2)x.fillRect(px+i,py+1,1,1+hash2(i,ty)%2);}
-    if(h%7===0){x.fillStyle=W;x.fillRect(px+h%10,py-2,1,2);x.fillRect(px+h%10+2,py-3,1,3);}}
-   if(!solidChar(at(tx-1,ty))){x.fillStyle=W;x.fillRect(px,py,1,TILE);x.fillStyle=P.g3;x.fillRect(px+1,py,1,TILE);}
-   if(!solidChar(at(tx+1,ty))){x.fillStyle=W;x.fillRect(px+TILE-1,py,1,TILE);x.fillStyle=P.g3;x.fillRect(px+TILE-2,py,1,TILE);}
-   if(!solidChar(at(tx,ty+1))){x.fillStyle=W;x.fillRect(px,py+TILE-1,TILE,1);x.fillStyle=G;
-    for(let i=1;i<TILE;i+=4)x.fillRect(px+i,py+TILE,1,2+hash2(tx+i,ty)%6);}}
-  else if(t==='='){x.fillStyle=K;x.fillRect(px,py,TILE,6);x.fillStyle=W;x.fillRect(px,py,TILE,2);
-   x.fillStyle=G;for(let i=0;i<TILE;i+=3){if(hash2(tx*7+i,ty)%3===0)x.fillRect(px+i,py+2,1,1);}
-   x.fillStyle=P.g3;x.fillRect(px,py+2,TILE,2);if(h%3===0){x.fillStyle=G;x.fillRect(px+h%12,py+4,1,2+h%4);}}
-  else if(t==='^'){for(let s=0;s<3;s++){const bx=px+s*5+1;
-    for(let row=0;row<9;row++){const w=Math.max(1,Math.round((row+1)*0.55));
-     x.fillStyle=row<2?G:W;x.fillRect(bx+2-Math.floor(w/2),py+7-row,w,1);}}
-   x.fillStyle=P.g3;x.fillRect(px,py+15,TILE,1);}
-  else if(t==='~'){for(let i=0;i<TILE;i++){const ox=Math.round(Math.sin((py+i)*0.14+tx)*2);
-    x.fillStyle=G;x.fillRect(px+7+ox,py+i,2,1);
-    if((py+i)%9===0){x.fillStyle=W;x.fillRect(px+5+ox,py+i,6,1);}
-    if((py+i)%13===0){x.fillStyle=P.g4;x.fillRect(px+3+ox,py+i,10,1);}}}
-  else if(t==='U'){x.fillStyle=P.g2;x.fillRect(px+2,py,TILE-4,TILE);x.fillStyle=P.g3;x.fillRect(px+6,py,4,TILE);}}
- r.canvas=c;}
+  if(t==='#'){let m=0;if(!solidChar(at(tx,ty-1)))m|=1;if(!solidChar(at(tx+1,ty)))m|=2;
+   if(!solidChar(at(tx,ty+1)))m|=4;if(!solidChar(at(tx-1,ty)))m|=8;
+   put(m*2+(h%2),px,py);
+   if((m&1)&&h%5===0)put(TIDX.deco+(h%6),px,py-TILE);
+   if((m&4)&&h%7===0){x.globalAlpha=.7;put(TIDX.deco+5,px,py+TILE);x.globalAlpha=1;}}
+  else if(t==='=')put(TIDX.plat+(h%3),px,py);
+  else if(t==='^')put(TIDX.spike+(h%2),px,py);
+  else if(t==='~')put(TIDX.vine+(h%2),px,py);
+  else if(t==='U')put(TIDX.up,px,py);}
+ r.canvas=o.c;}
