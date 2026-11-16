@@ -66,8 +66,11 @@ function dlgTick(){if(!dialogue)return;const n=DIALOG[dialogue.node];if(!n)retur
 function ambTick(){for(let i=0;i<amb.length;i++){const a=amb[i];a.y-=a.s;a.x+=Math.sin((tickN+a.ph)*.012)*.4;
   if(a.y<-6){a.y=VH+6;a.x=Math.random()*VW;}if(a.x<-6)a.x=VW+6;else if(a.x>VW+6)a.x=-6;}
  if(A.ready&&A.on){A.bell--;if(A.bell<=0){A.bell=ri(340,820);SFX.bell();}}}
-function titleTick(){player.anim++;player.ground=true;cam.x=clamp(cam.x+.16,0,RW*TILE-VW);
- if(cam.x>=RW*TILE-VW-1)cam.x=0;cam.y=lerp(cam.y,RH*TILE-VH,.05);updParts();}
+function titleTick(){player.anim++;player.ground=true;
+ const hi=Math.max(0,RW*TILE-VW);
+ cam.x=clamp(cam.x+.16,-Math.round(VW*.10),hi+Math.round(VW*.10));
+ if(cam.x>=hi+Math.round(VW*.10)-1)cam.x=-Math.round(VW*.10);
+ cam.y=lerp(cam.y,RH*TILE-VH,.05);updParts();}
 function tick(){tickN++;readEdges();ambTick();
  if(dialogue){dlgTick();return;}
  if(banner){banner.t--;if(banner.t<=0||EDGE.jump||EDGE.atk||EDGE.dash)banner=null;return;}
@@ -103,7 +106,7 @@ function buildTitle(){world=genWorld(1);room=buildRoom(world.start);run=null;bos
  const f=room.props.filter(function(o){return o.t==='fire';})[0];
  const sx=f?f.x:19*TILE,sy=f?f.y:24*TILE;
  player.x=safeSpawn(sx,sy)-10;player.y=sy-player.h;player.face=-1;
- cam.x=clamp(player.x-VW/2,0,RW*TILE-VW);cam.y=RH*TILE-VH;mode='title';}
+ cam.x=clamp(player.x-VW/2,0,Math.max(0,RW*TILE-VW));cam.y=RH*TILE-VH;mode='title';}
 function titleInfo(){$('titleInfo').innerHTML='ГЛУБИНА '+save.depth+' &nbsp;·&nbsp; МИЦЕЛИЙ '+save.myc+' &nbsp;·&nbsp; ПОБЕД '+save.wins+
  '<br>СЛОЖНОСТЬ: '+DIFF[save.cfg.diff].n+' &nbsp;·&nbsp; ЗАПИСЕЙ: '+save.lore.length+'/'+LORE.length+
  '<br><span class="tg">ЦЕЛЬ:</span> пройти лес вглубь и вверх, разговориться с грибами и найти Матерь Мухоморов.';}
@@ -179,9 +182,11 @@ function buildCodex(){
  else{let h='';LORE.forEach(function(l){const got=save.lore.indexOf(l.id)>=0;
    h+='<div class="lore'+(got?'':' locked')+'"><b>'+l.t+'</b><br>'+(got?l.x:'Запись ещё не найдена в лесу.')+'</div>';});
   body.innerHTML=h;}}
-function resize(){const w=window.innerWidth,h=window.innerHeight,ar=VW/VH;let fw=w,fh=w/ar;
- if(fh>h){fh=h;fw=h*ar;}const f=$('frame');f.style.width=Math.floor(fw)+'px';f.style.height=Math.floor(fh)+'px';
+function resize(){applyViewport();
+ const w=window.innerWidth,h=window.innerHeight;
  document.body.classList.toggle('rot',h>w*1.15&&w<860);}
+let rsT=0;
+function queueResize(){clearTimeout(rsT);rsT=setTimeout(resize,90);}
 function on(id,fn){$(id).addEventListener('click',function(e){e.preventDefault();aInit();aResume();SFX.ui();fn();});}
 on('bPlay',function(){startRun();});
 on('bMyc',function(){buildMyc();show('myc');});
@@ -208,8 +213,9 @@ on('bWipe',function(){if(window.confirm('Стереть весь прогрес�
 $('btnSound').addEventListener('click',function(e){e.preventDefault();aInit();aResume();
  save.cfg.sound=save.cfg.sound?0:1;persist();syncSound();buildCfg();});
 $('btnPause').addEventListener('click',function(e){e.preventDefault();aInit();aResume();togglePause();});
-window.addEventListener('resize',resize);
-window.addEventListener('orientationchange',function(){setTimeout(resize,180);});
+window.addEventListener('resize',queueResize);
+window.addEventListener('orientationchange',function(){setTimeout(resize,220);setTimeout(resize,600);});
+if(window.visualViewport)window.visualViewport.addEventListener('resize',queueResize);
 document.addEventListener('contextmenu',function(e){e.preventDefault();});
 document.addEventListener('pointerdown',function(){aInit();aResume();},{passive:true});
 document.addEventListener('touchmove',function(e){if(e.touches.length>1)e.preventDefault();},{passive:false});
