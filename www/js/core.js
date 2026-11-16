@@ -1,9 +1,28 @@
 // www/js/core.js — константы, палитра, утилиты, звук, сохранение с миграцией, ввод
 'use strict';
-const VW=960,VH=540,TILE=32,RW=40,RH=26,ART=2;
+let VW=960,VH=540;
+const TILE=32,RW=40,RH=26,ART=2,MAXVW=1440;
 const cv=document.getElementById('screen'),ctx=cv.getContext('2d',{alpha:false});
-let RQ=1;
-function setQuality(q){RQ=q;cv.width=Math.round(VW*q);cv.height=Math.round(VH*q);ctx.imageSmoothingEnabled=true;}
+let RQ=1,DPR=1;
+function applyViewport(){
+ const w=Math.max(320,window.innerWidth||960),h=Math.max(240,window.innerHeight||540);
+ let ar=w/h;if(ar<1.2)ar=1.2;
+ let vw,vh;
+ if(ar<=MAXVW/540){vh=540;vw=Math.round(540*ar);}
+ else{vw=MAXVW;vh=Math.round(MAXVW/ar);}
+ VW=clamp(vw,640,MAXVW);VH=clamp(vh,320,900);
+ DPR=Math.min(window.devicePixelRatio||1,2);
+ cv.width=Math.max(2,Math.round(VW*RQ*DPR));cv.height=Math.max(2,Math.round(VH*RQ*DPR));
+ const f=document.getElementById('frame');
+ if(f){f.style.width=w+'px';f.style.height=h+'px';f.style.borderRadius='0';f.style.boxShadow='none';}
+ ctx.imageSmoothingEnabled=true;
+ if(typeof amb!=='undefined'){
+  const target=clamp(Math.round(VW*VH/4700),80,240);
+  while(amb.length<target)amb.push({x:Math.random()*VW,y:Math.random()*VH,s:.2+Math.random()*.7,ph:Math.random()*99,sz:Math.random()<.25?3:2});
+  while(amb.length>target)amb.pop();
+  for(let i=0;i<amb.length;i++){amb[i].x=Math.random()*VW;amb[i].y=Math.random()*VH;}}
+}
+function setQuality(q){RQ=clamp(+q||1,.5,1.6);applyViewport();}
 const $=function(id){return document.getElementById(id);};
 const clamp=function(v,a,b){return v<a?a:(v>b?b:v);};
 const lerp=function(a,b,t){return a+(b-a)*t;};
