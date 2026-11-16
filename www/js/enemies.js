@@ -186,8 +186,13 @@ function loadRoom(k,from){room=buildRoom(world.cells[k]);
  else{const s=room.props.filter(function(o){return o.t==='fire';})[0];
   const sx=s?s.x:19*TILE,sy=s?s.y:24*TILE;p.x=safeSpawn(sx,sy)-p.w/2;p.y=sy-p.h;}
  p.inv=Math.max(p.inv,30);
- cam.x=clamp(p.x-VW/2,0,RW*TILE-VW);cam.y=clamp(p.y-VH/2,0,RH*TILE-VH);roomNameT=190;
+ cam.x=clamp(p.x-VW/2,-camPadX(),RW*TILE-VW+camPadX());
+ cam.y=clamp(p.y-VH/2,-camPadY(),RH*TILE-VH+camPadY());roomNameT=190;
  if(room.kind==='boss'&&!room.cleared)spawnBoss();}
-function updCam(){const p=player;
- cam.x=lerp(cam.x,clamp(p.x+p.w/2-VW/2+p.vx*13,0,RW*TILE-VW),.13);
- cam.y=lerp(cam.y,clamp(p.y+p.h/2-VH/2+clamp(p.vy*5,-52,60),0,RH*TILE-VH),.13);}
+function camPadX(){return Math.round(Math.min(300,VW*.22));}
+function camPadY(){return Math.round(Math.min(220,VH*.20));}
+function updCam(){const p=player,mx=camPadX(),my=camPadY();
+ const loX=Math.min(0,-mx),hiX=Math.max(loX,RW*TILE-VW+mx);
+ const loY=Math.min(0,-my),hiY=Math.max(loY,RH*TILE-VH+my);
+ cam.x=lerp(cam.x,clamp(p.x+p.w/2-VW/2+p.vx*13,loX,hiX),.13);
+ cam.y=lerp(cam.y,clamp(p.y+p.h/2-VH/2+clamp(p.vy*5,-52,60),loY,hiY),.13);}
