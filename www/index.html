@@ -1,18 +1,63 @@
 <!DOCTYPE html>
-<!-- www/index.html  ·  ШАМПИНЬОНУС v2
-     НОВЫЙ ФАЙЛ: www/js/art.js  — обязательно создай его (блок 5).
-     Остальные файлы заменяют старые по тем же путям.
-     Порядок скриптов внизу менять нельзя. -->
+<!-- www/index.html · ШАМПИНЬОНУС v3 «КРОНЫ И КЛЯТВЫ» -->
 <html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0d1a18">
 <meta name="color-scheme" content="dark light">
-<title>Шампиньонус — Тихая Гниль Леса</title>
+<title>Шампиньонус — Кроны и Клятвы</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/comfortaa@5/index.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/nunito@5/index.css">
 <link rel="stylesheet" href="css/style.css">
+<style>
+/* ---- v3: клятвы, журнал, узлы ---- */
+.notchbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:.2em 0 .9em}
+.notches{display:flex;gap:5px;flex-wrap:wrap}
+.notch{width:16px;height:16px;border-radius:50%;border:2px solid var(--moss2);background:rgba(0,0,0,.3)}
+.notch.f{background:radial-gradient(circle at 35% 30%,var(--glow),var(--moss2));border-color:var(--leaf);
+ box-shadow:0 0 10px rgba(121,242,180,.55)}
+.notch.over{background:var(--danger);border-color:var(--danger)}
+.charmgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px}
+.charm{position:relative;border:2px solid #2c4a38;border-radius:14px;padding:10px 10px 12px;text-align:center;
+ background:linear-gradient(170deg,#16281f,#0e1c17);cursor:pointer;transition:.16s}
+.charm:hover{transform:translateY(-4px);border-color:var(--gold);box-shadow:0 12px 26px rgba(0,0,0,.5)}
+.charm.eq{border-color:var(--leaf);background:linear-gradient(170deg,#1d3a26,#10231a);
+ box-shadow:0 0 0 1px rgba(182,224,140,.25),0 0 22px rgba(121,242,180,.14) inset}
+.charm.locked{opacity:.42;cursor:not-allowed}
+.charm canvas{width:52px;height:52px;display:block;margin:0 auto 6px}
+.charm .cn{font-size:clamp(9px,2vmin,12.5px);font-weight:700;color:var(--gold);line-height:1.25;min-height:2.4em}
+.charm.eq .cn{color:var(--leaf)}
+.charm .cd{font-size:clamp(8px,1.8vmin,11px);color:#9fbcaa;line-height:1.35;margin-top:4px}
+.charm .cost{position:absolute;top:6px;right:6px;display:flex;gap:3px}
+.charm .cost i{width:8px;height:8px;border-radius:50%;background:var(--moss2);display:block}
+.charm.eq .cost i{background:var(--leaf);box-shadow:0 0 6px rgba(182,224,140,.6)}
+.charm .tag{position:absolute;top:6px;left:6px;font-size:9px;font-weight:700;letter-spacing:.08em;
+ color:#0d1a18;background:var(--leaf);border-radius:6px;padding:1px 5px}
+.qrow{border:2px solid #26402f;border-radius:13px;padding:.6em .8em;margin:.5em 0;background:rgba(0,0,0,.24)}
+.qrow.done{border-color:var(--gold);background:rgba(245,196,85,.07)}
+.qrow.ready{border-color:var(--leaf);background:rgba(182,224,140,.07)}
+.qhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.qn{font-weight:700;font-size:clamp(10px,2.2vmin,14px);letter-spacing:.05em}
+.qstate{font-size:clamp(8px,1.8vmin,11px);letter-spacing:.1em;color:var(--moss2);white-space:nowrap}
+.qrow.ready .qstate{color:var(--leaf)}.qrow.done .qstate{color:var(--gold)}
+.qd{font-size:clamp(9px,2vmin,12.5px);color:#a9c6b5;margin:.3em 0 .45em;line-height:1.4}
+.qbar{height:8px;border-radius:5px;background:rgba(0,0,0,.45);overflow:hidden;border:1px solid #2c4a38}
+.qbar i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,var(--moss),var(--leaf));transition:width .3s}
+.qrow.done .qbar i{background:linear-gradient(90deg,var(--amber),var(--gold))}
+.qmeta{display:flex;justify-content:space-between;font-size:clamp(8px,1.8vmin,11px);color:#8fae9b;margin-top:4px}
+.qmeta b{color:var(--leaf);font-weight:700}
+.empty{color:#7f9c8b;font-style:italic;padding:1em 0;text-align:center;font-size:clamp(10px,2.1vmin,13px)}
+#ovCharm .panel,#ovQuest .panel{min-width:min(600px,95%)}
+#charmList,#questList{max-height:56vh;overflow:auto;padding-right:5px;scrollbar-width:thin;scrollbar-color:var(--moss2) #0f1f1a}
+#charmList::-webkit-scrollbar,#questList::-webkit-scrollbar{width:10px}
+#charmList::-webkit-scrollbar-track,#questList::-webkit-scrollbar-track{background:#0f1f1a;border-radius:8px}
+#charmList::-webkit-scrollbar-thumb,#questList::-webkit-scrollbar-thumb{
+ background:linear-gradient(var(--moss2),var(--moss));border-radius:8px;border:2px solid #0f1f1a}
+#charmList::-webkit-scrollbar-thumb:hover,#questList::-webkit-scrollbar-thumb:hover{background:var(--leaf)}
+.v3tag{display:inline-block;border:2px solid var(--gold);color:var(--gold);border-radius:8px;
+ padding:.1em .5em;font-size:clamp(8px,1.8vmin,11px);letter-spacing:.14em;font-weight:700;margin-bottom:.5em}
+</style>
 </head>
 <body>
 <div id="stage"><div id="frame">
@@ -46,8 +91,9 @@
   <div class="ov on" id="ovTitle"><div class="panel title">
     <div class="crest"><canvas id="crest" width="128" height="128"></canvas></div>
     <h1>ШАМПИНЬОНУС</h1>
-    <div class="sub">ТИХАЯ ГНИЛЬ ЛЕСА</div>
+    <div class="sub">КРОНЫ И КЛЯТВЫ</div>
     <button class="btn" id="bPlay">НАЧАТЬ ЗАБЕГ</button>
+    <button class="btn" id="bQuestTitle">ЖУРНАЛ КЛЯТВ</button>
     <button class="btn" id="bMyc">ГРИБНИЦА</button>
     <button class="btn" id="bCodex">КОДЕКС ЛЕСА</button>
     <button class="btn" id="bCfg">НАСТРОЙКИ</button>
@@ -57,11 +103,34 @@
   <div class="ov" id="ovPause"><div class="panel" style="min-width:min(340px,92%)">
     <h2>ПРИВАЛ</h2>
     <button class="btn" id="bResume">ПРОДОЛЖИТЬ</button>
+    <button class="btn" id="bCharm">КЛЯТВЫ</button>
+    <button class="btn" id="bQuest">ЖУРНАЛ</button>
     <button class="btn" id="bMap">КАРТА ЛЕСА</button>
     <button class="btn" id="bCfg2">НАСТРОЙКИ</button>
     <button class="btn" id="bRestart">ЗАБЕГ ЗАНОВО</button>
     <button class="btn" id="bQuit">В МЕНЮ</button>
     <div class="hint" id="pauseInfo"></div>
+  </div></div>
+
+  <div class="ov" id="ovCharm"><div class="panel">
+    <span class="v3tag">КЛЯТВЫ ГРИБНИЦЫ</span>
+    <h2>УЗЛЫ И КЛЯТВЫ</h2>
+    <p class="hint" style="margin:0 0 .7em">Каждая клятва занимает узлы. Менять их можно только у костра — грибница не любит суеты.</p>
+    <div class="notchbar">
+      <span class="badge" id="notchLabel">УЗЛЫ 0 / 0</span>
+      <div class="notches" id="notchDots"></div>
+    </div>
+    <div id="charmList"></div>
+    <div class="hint" id="charmHint"></div>
+    <button class="btn" id="bCharmBack">НАЗАД</button>
+  </div></div>
+
+  <div class="ov" id="ovQuest"><div class="panel">
+    <span class="v3tag">ЖУРНАЛ</span>
+    <h2>КЛЯТВЫ И ДОЛГИ</h2>
+    <p class="hint" style="margin:0 0 .7em">Задания берутся у грибов. Сдать — тоже им. Лес ведёт учёт лучше, чем ты.</p>
+    <div id="questList"></div>
+    <button class="btn" id="bQuestBack">НАЗАД</button>
   </div></div>
 
   <div class="ov" id="ovCfg"><div class="panel" style="min-width:min(440px,94%)">
@@ -93,7 +162,7 @@
 
   <div class="ov" id="ovRelic"><div class="panel">
     <h2>ДАР ГРИБНИЦЫ</h2>
-    <p class="hint" style="margin:0 0 .8em">Три дара. Один выбор. Грибница не принимает возвраты.</p>
+    <p class="hint" style="margin:0 0 .8em">Три дара. Один выбор. Узлы ограничены — выбирай характер, а не коллекцию.</p>
     <div class="cards" id="relicCards"></div>
   </div></div>
 
