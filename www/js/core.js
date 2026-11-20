@@ -1,7 +1,7 @@
-// www/js/core.js — константы, палитра, утилиты, звук, сохранение с миграцией, ввод
+// www/js/core.js — константы (мир стал втрое больше), палитра, утилиты, звук, сохранение, ввод
 'use strict';
 let VW=960,VH=540;
-const TILE=32,RW=40,RH=26,ART=2,MAXVW=1440;
+const TILE=32,RW=80,RH=48,ART=2,MAXVW=1440;
 const cv=document.getElementById('screen'),ctx=cv.getContext('2d',{alpha:false});
 let RQ=1,DPR=1;
 function applyViewport(){
@@ -40,7 +40,7 @@ function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);
 function ell(g,x,y,rx,ry){g.beginPath();g.ellipse(x,y,Math.max(.4,rx),Math.max(.4,ry),0,0,TAU);}
 function vgrad(g,x,y,h,c1,c2){const q=g.createLinearGradient(x,y,x,y+h);q.addColorStop(0,c1);q.addColorStop(1,c2);return q;}
 
-/* ---------- ПАЛИТРА: светлый лес, силуэты как в Silksong ---------- */
+/* ---------- ПАЛИТРА ---------- */
 const PAL={ink:'#16241d',ink2:'#24382c',ink3:'#3a5443',cream:'#f7f2e2',cream2:'#e8dfc6',cream3:'#cfc2a2',
  bark:'#5b4632',bark2:'#7a6047',bark3:'#9c8163',moss:'#3e7d4c',moss2:'#5fa85c',moss3:'#8ccb78',
  leaf:'#b6e08c',leaf2:'#d6efb2',gold:'#f5c455',amber:'#e8963c',spore:'#79f2b4',glow:'#c8ffe2',
@@ -110,7 +110,7 @@ const SFX={jump:function(){tone(320,600,.13,'triangle',.15);},
  bell:function(){const f=pick([440,523,587,659,784,880]);tone(f,f,1.8,'sine',.05);tone(f*2,f*2,1.2,'sine',.018,.02);}};
 function vibe(ms){if(save.cfg.vibe&&navigator.vibrate){try{navigator.vibrate(ms);}catch(e){}}}
 
-/* ---------- СОХРАНЕНИЕ + МИГРАЦИЯ ---------- */
+/* ---------- СОХРАНЕНИЕ ---------- */
 const SKEY='shampignonus.save.v2',OLDKEY='sporecloak.save.v1';
 const DEF={v:2,myc:0,up:{hp:0,dmg:0,dash:0,jump:0,luck:0},depth:1,wins:0,runs:0,best:0,
  lore:[],met:{},cfg:{diff:1,sound:1,vibe:1,touch:1,shake:1,qual:1}};
@@ -120,6 +120,7 @@ function normalize(s){const b=copy(DEF);if(!s||typeof s!=='object')return b;
  if(s.up)for(const k in b.up)b.up[k]=clamp(s.up[k]|0,0,9);
  if(Array.isArray(s.lore))b.lore=s.lore.slice(0,60);
  if(s.met&&typeof s.met==='object')b.met=s.met;
+ if(s.quest&&typeof s.quest==='object')b.quest=s.quest;
  if(s.cfg)for(const k in b.cfg){if(s.cfg[k]!==undefined)b.cfg[k]=s.cfg[k];}
  b.cfg.qual=clamp(+b.cfg.qual||1,.6,1.5);return b;}
 function load(){try{
