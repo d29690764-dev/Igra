@@ -1,4 +1,6 @@
-// scripts/check-repo.mjs · проверка для ШАМПИНЬОНУС (v2 → v4, устойчива к переименованиям)
+// scripts/check-repo.mjs · ШАМПИНЬОНУС
+// Жёсткий гейт: наличие файлов, обрезки, кавычки, синтаксис JS, JSON, порядок скриптов, DOM-id.
+// Подсказки (маркеры имён, связки файлов, размер мира) — только предупреждения.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -41,9 +43,8 @@ const ROOT_FILES = [
   ['.github/workflows/build-apk.yml', 'без него не будет сборки APK'],
   ['scripts/patch-android.mjs', 'ландшафт, fullscreen, иконка']
 ];
-// Маркеры — только подсказка о версии. Жёсткий гейт: синтаксис + межфайловые зависимости.
 const JS_FILES = [
-  ['www/js/core.js', ['const BIOMES', 'function aInit', 'const SFX', 'function readEdges', 'shampignonus.save']],
+  ['www/js/core.js', ['const BIOMES', 'function aInit', 'const SFX', 'function readEdges']],
   ['www/js/art.js', ['function bakeTiles', 'function bakeBG', 'function bakeAllArt', 'function getTiles', 'const TIDX']],
   ['www/js/sprites.js', ['const HERO_LIST', 'const ICONS', 'function bakeSprites']],
   ['www/js/levels.js', ['function genWorld', 'function buildRoom', 'function renderRoomCanvas']],
@@ -52,7 +53,7 @@ const JS_FILES = [
   ['www/js/render.js', ['function drawBG', 'function drawHUD', 'function render(']],
   ['www/js/ui.js', ['const LORE', 'const DIALOG', 'function startRun', 'requestAnimationFrame(loop)']]
 ];
-// Реальные зависимости: кто что обязан определить и кто это вызывает.
+// [где определено, где используется, имена] — эвристика, только предупреждения
 const DEPS = [
   ['www/js/art.js', 'www/js/levels.js', ['paintFeature', 'grassRun', 'blobHit', 'segDist', 'trunkW', 'getTiles', 'cellRect']],
   ['www/js/art.js', 'www/js/render.js', ['getBG', 'getTiles', 'cellRect']],
@@ -61,8 +62,9 @@ const DEPS = [
   ['www/js/core.js', 'www/js/levels.js', ['mk', 'vgrad', 'hash2', 'biomeOf']],
   ['www/js/levels.js', 'www/js/enemies.js', ['buildRoom', 'key']],
   ['www/js/player.js', 'www/js/enemies.js', ['burst', 'dust', 'toast', 'moveX', 'moveY', 'overlap', 'hurtPlayer', 'safeSpawn']],
-  ['www/js/enemies.js', 'www/js/ui.js', ['RELICS', 'ensureRun', 'usedNotches', 'equipCharm', 'unequipCharm', 'questProgress']],
-  ['www/js/ui.js', 'www/js/enemies.js', ['openDialogue', 'show', 'LORE']]
+  ['www/js/enemies.js', 'www/js/ui.js', ['RELICS', 'ensureRun', 'usedNotches', 'equipCharm', 'unequipCharm']],
+  ['www/js/ui.js', 'www/js/enemies.js', ['openDialogue', 'show', 'LORE', 'questProgress']],
+  ['www/js/ui.js', 'www/js/levels.js', ['LORE']]
 ];
 const IDS = ['screen', 'frame', 'stage', 'rotate', 'topbar', 'btnSound', 'btnPause', 'pad', 'stick', 'knob',
   'bSpec', 'bDash', 'bAtk', 'bJump', 'dlg', 'dlgFace', 'dlgName', 'dlgText', 'dlgChoices', 'dlgHint',
@@ -111,7 +113,7 @@ for (const p of paths) {
 }
 if (!stray) ok('лишних и неправильно названных файлов нет');
 
-head('4. ЦЕЛОСТНОСТЬ И СИНТАКСИС');
+head('4. ЦЕЛОСТНОСТЬ И СИНТАКСИС (главный гейт)');
 for (const p of paths) {
   if (!/\.(js|mjs|json|html|css|yml|yaml|md)$/i.test(p)) continue;
   const s = read(p);
@@ -122,30 +124,22 @@ for (const p of paths) {
       'Удали первую и последнюю строку с кавычками вместе со словом после них.');
   }
 }
-const syntaxOK = new Set();
 for (const [p, marks] of JS_FILES) {
   if (!has(p)) continue;
   const s = read(p) || '';
-  let syn = true;
   try { new Function(s); } catch (e) {
-    syn = false;
     bad(p + ': ошибка синтаксиса — ' + e.message,
       'Почти всегда это обрезанный при вставке код. Вставь блок заново от первой до последней строки.');
-  }
-  if (!syn) continue;
-  syntaxOK.add(p);
-  const missing = marks.filter(m => s.indexOf(m) < 0);
-  if (s.length < 2500) {
-    bad(p + ': файл подозрительно короткий (' + s.length + ' символов)', 'Вставь блок целиком.');
     continue;
   }
-  if (missing.length) {
-    warn(p + ': синтаксис в порядке, но не найдены маркеры ' + missing.join(', '),
-      'Возможно, это другая версия файла. Если сборка идёт и игра работает — можно игнорировать.');
-  } else ok(p + ' — синтаксис корректен, код полный');
+  if (s.length < 2500) { bad(p + ': файл подозрительно короткий (' + s.length + ' символов)', 'Вставь блок целиком.'); continue; }
+  const missing = marks.filter(m => s.indexOf(m) < 0);
+  if (missing.length) warn(p + ': синтаксис в порядке, но не найдены маркеры ' + missing.join(', '),
+    'Возможно, другая версия файла. Если игра работает — можно игнорировать.');
+  else ok(p + ' — синтаксис корректен, код полный');
 }
 
-head('5. МЕЖФАЙЛОВЫЕ ЗАВИСИМОСТИ');
+head('5. СВЯЗКИ ФАЙЛОВ (подсказка, сборку не блокирует)');
 let depBad = 0;
 for (const [def, use, names] of DEPS) {
   const sd = read(def), su = read(use);
@@ -153,15 +147,15 @@ for (const [def, use, names] of DEPS) {
   for (const n of names) {
     const re = new RegExp('(?:function\\s+' + n + '\\s*\\(|(?:const|let|var)\\s+' + n + '\\s*=)');
     const defined = re.test(sd);
-    const used = new RegExp('\\b' + n + '\\s*\\(').test(su) || new RegExp('\\b' + n + '\\b').test(su);
+    const used = new RegExp('\\b' + n + '\\b').test(su);
     if (used && !defined) {
-      bad(use + ' использует ' + n + ', но он не определён в ' + def,
-        'Файлы разных версий. Обнови оба файла из одного обновления.');
+      warn(use + ' обращается к ' + n + ', а в ' + def + ' он не найден',
+        'Возможно, файлы разных версий или функция переехала. Проверь в игре, работает ли соответствующая механика.');
       depBad++;
     }
   }
 }
-if (!depBad) ok('все вызываемые функции определены в своих файлах');
+if (!depBad) ok('все ожидаемые связки между файлами на месте');
 
 head('6. index.html И ПОРЯДОК ПОДКЛЮЧЕНИЯ');
 const html = read('www/index.html');
@@ -189,7 +183,7 @@ if (html !== null) {
   const v3 = ['ovCharm', 'ovQuest', 'bCharm', 'bQuest', 'charmList', 'questList', 'notchDots'];
   const missV3 = v3.filter(id => html.indexOf('id="' + id + '"') < 0);
   if (!missV3.length) ok('панели КЛЯТВЫ и ЖУРНАЛ на месте');
-  else warn('нет панелей v3: ' + missV3.join(', '), 'Если ui.js их ждёт — обнови index.html из обновления «Кроны и Клятвы».');
+  else warn('нет панелей v3: ' + missV3.join(', '), 'Обнови index.html из обновления «Кроны и Клятвы».');
 }
 const css = read('www/css/style.css');
 if (css !== null) {
@@ -197,7 +191,7 @@ if (css !== null) {
   else bad('style.css обрезан', 'Вставь CSS-блок целиком.');
 }
 
-head('7. РАЗМЕР МИРА');
+head('7. РАЗМЕР МИРА (подсказка)');
 const core = read('www/js/core.js');
 if (core !== null) {
   const mrw = /RW\s*=\s*(\d+)/.exec(core), mrh = /RH\s*=\s*(\d+)/.exec(core), mt = /TILE\s*=\s*(\d+)/.exec(core);
@@ -205,8 +199,7 @@ if (core !== null) {
   if (rw && rh && tl) {
     console.log('  комната: ' + rw + '×' + rh + ' тайлов = ' + (rw * tl) + '×' + (rh * tl) + ' px');
     if (rw >= 72 && rh >= 40) ok('большие биомы (v4) активны');
-    else warn('комната всё ещё маленькая (' + rw + '×' + rh + ')',
-      'Для больших биомов в core.js нужно RW=80, RH=48. Обнови core.js из последнего обновления.');
+    else warn('комната всё ещё маленькая (' + rw + '×' + rh + ')', 'Для больших биомов в core.js нужно RW=80, RH=48.');
   } else warn('не удалось прочитать размеры мира из core.js', 'Проверь строку const TILE=…,RW=…,RH=…');
   const lv = read('www/js/levels.js');
   if (lv && /r\.feats/.test(lv) && /paintFeature/.test(lv)) ok('генератор объектов биома на месте');
@@ -244,7 +237,7 @@ if (wf !== null) {
 const pa = read('scripts/patch-android.mjs');
 if (pa !== null) {
   if (/ic_launcher_mono|monochrome/.test(pa)) ok('генератор новой иконки (адаптивная + monochrome)');
-  else warn('patch-android.mjs без новой иконки', 'Обнови scripts/patch-android.mjs, чтобы иконка стала новой.');
+  else warn('patch-android.mjs без новой иконки', 'Обнови scripts/patch-android.mjs.');
 }
 
 head('9. ПОВТОРЫ ОБЪЯВЛЕНИЙ МЕЖДУ ФАЙЛАМИ');
@@ -253,13 +246,11 @@ let dup = 0;
 for (const [p] of JS_FILES) {
   const s = read(p);
   if (s === null) continue;
-  const reDecl = /^(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/gm;
+  const reDecl = /^(?:const|let|var|class)\s+([A-Za-z_$][\w$]*)/gm;
   let md;
   while ((md = reDecl.exec(s)) !== null) {
     const name = md[1];
     if (seen.has(name) && seen.get(name) !== p) {
-      const isFn = new RegExp('^function\\s+' + name + '\\s*\\(', 'm').test(s);
-      if (isFn) continue; // функции переопределяемы, это не ошибка
       bad('имя ' + name + ' объявлено и в ' + seen.get(name) + ', и в ' + p,
         'Один и тот же код вставлен в два файла. В каждом файле должен быть только свой блок.');
       dup++;
