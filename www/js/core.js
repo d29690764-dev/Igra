@@ -1,5 +1,4 @@
-// www/js/core.js — константы, палитра, шум, утилиты, звук, сохранение, ввод, плавающий джойстик
-// Бюджет пикселей фиксирован: композит всегда ≤ ~0.62 Мп, поэтому кадр не зависит от DPI телефона.
+// www/js/core.js — константы, палитра, шум, звук по биомам, сохранение, ввод, плавающий джойстик
 'use strict';
 let VW=960,VH=540;
 const TILE=32,RW=80,RH=48,ART=2,MAXVW=1440,CH=512;
@@ -51,7 +50,6 @@ function hex2rgb(h){return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),
 function rgba(h,a){const c=hex2rgb(h);return 'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';}
 function mixHex(a,b,t){const A2=hex2rgb(a),B2=hex2rgb(b);
  return 'rgb('+Math.round(A2[0]+(B2[0]-A2[0])*t)+','+Math.round(A2[1]+(B2[1]-A2[1])*t)+','+Math.round(A2[2]+(B2[2]-A2[2])*t)+')';}
-/* ---- бесшовный периодический шум: основа органичных текстур ---- */
 function lat(ix,iy,per,sd){const x=((ix%per)+per)%per,y=((iy%per)+per)%per;return (hash2(x+sd*131,y+sd*71)%10000)/10000;}
 function pnoise(x,y,per,sd){
  const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy;
@@ -69,11 +67,9 @@ function noisePat(key,per,oct,sd,lo,hi,grain){
   const u=x/N*per,v=y/N*per;
   let n=fbm(u,v,per,sd,oct);
   if(grain)n=n*.72+fbm(u*4,v*4,per*4,sd+91,2)*.28;
-  const t=(n-.5)*2;
-  const i=(y*N+x)*4;
+  const t=(n-.5)*2,i=(y*N+x)*4;
   if(t>=0){d[i]=255;d[i+1]=255;d[i+2]=245;d[i+3]=Math.round(t*hi);}
-  else{d[i]=8;d[i+1]=14;d[i+2]=10;d[i+3]=Math.round(-t*lo);}
- }
+  else{d[i]=8;d[i+1]=14;d[i+2]=10;d[i+3]=Math.round(-t*lo);}}
  g.putImageData(img,0,0);
  NPAT[key]=ctx.createPattern(o.c,'repeat');return NPAT[key];}
 
@@ -94,24 +90,34 @@ const BIOMES=[
  accent:'#ffd479',fog:'#eaf5e4',light:1.18,ray:.30,pollen:'#fff3c4',sky2:'#cfe9f2'}];
 function biomeOf(gy){return gy>0?0:(gy<0?2:1);}
 
-/* ---------- ЗВУК ---------- */
-const A={ctx:null,master:null,on:true,nb:null,bell:200,ready:false};
+/* ---------- ЗВУК: эмбиент меняется по биому, эффекты привязаны к событиям ---------- */
+const SCALES=[[196,233,262,311,349],[294,330,392,440,523],[392,440,523,587,659,784]];
+const A={ctx:null,master:null,on:true,nb:null,bell:200,ready:false,bi:1,lp:null,wbp:null,dg:null,scale:SCALES[1]};
 function aInit(){if(A.ctx)return;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
  try{A.ctx=new AC();}catch(e){return;}
  A.master=A.ctx.createGain();A.master.gain.value=A.on?.5:0;A.master.connect(A.ctx.destination);
  const len=Math.floor(A.ctx.sampleRate*1.2);A.nb=A.ctx.createBuffer(1,len,A.ctx.sampleRate);
  const d=A.nb.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
- const lp=A.ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=520;
- const dg=A.ctx.createGain();dg.gain.value=.085;lp.connect(dg);dg.connect(A.master);
+ A.lp=A.ctx.createBiquadFilter();A.lp.type='lowpass';A.lp.frequency.value=520;
+ A.dg=A.ctx.createGain();A.dg.gain.value=.085;A.lp.connect(A.dg);A.dg.connect(A.master);
  [65.4,98,130.8,196].forEach(function(f,i){const o=A.ctx.createOscillator();o.type=i>1?'sine':'triangle';o.frequency.value=f;
-  const g=A.ctx.createGain();g.gain.value=i>1?.16:.3;o.connect(g);g.connect(lp);o.start();
+  const g=A.ctx.createGain();g.gain.value=i>1?.16:.3;o.connect(g);g.connect(A.lp);o.start();
   const l=A.ctx.createOscillator();l.type='sine';l.frequency.value=.04+i*.027;
   const lg=A.ctx.createGain();lg.gain.value=1.2+i;l.connect(lg);lg.connect(o.frequency);l.start();});
  const src=A.ctx.createBufferSource();src.buffer=A.nb;src.loop=true;
- const bp=A.ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=900;bp.Q.value=.9;
- const wg=A.ctx.createGain();wg.gain.value=.04;src.connect(bp);bp.connect(wg);wg.connect(A.master);src.start();
+ A.wbp=A.ctx.createBiquadFilter();A.wbp.type='bandpass';A.wbp.frequency.value=900;A.wbp.Q.value=.9;
+ const wg=A.ctx.createGain();wg.gain.value=.04;src.connect(A.wbp);A.wbp.connect(wg);wg.connect(A.master);src.start();
  const wl=A.ctx.createOscillator();wl.type='sine';wl.frequency.value=.06;
- const wlg=A.ctx.createGain();wlg.gain.value=420;wl.connect(wlg);wlg.connect(bp.frequency);wl.start();A.ready=true;}
+ const wlg=A.ctx.createGain();wlg.gain.value=420;wl.connect(wlg);wlg.connect(A.wbp.frequency);wl.start();
+ A.ready=true;aSetBiome(A.bi);}
+function aSetBiome(bi){
+ A.bi=bi;A.scale=SCALES[clamp(bi,0,2)];
+ if(!A.ready)return;
+ const t=A.ctx.currentTime;
+ const lp=[300,520,900][bi],wind=[520,900,1500][bi],vol=[.10,.085,.062][bi];
+ A.lp.frequency.cancelScheduledValues(t);A.lp.frequency.setTargetAtTime(lp,t,1.4);
+ A.wbp.frequency.cancelScheduledValues(t);A.wbp.frequency.setTargetAtTime(wind,t,1.4);
+ A.dg.gain.cancelScheduledValues(t);A.dg.gain.setTargetAtTime(vol,t,1.4);}
 function aResume(){if(A.ctx&&A.ctx.state==='suspended')A.ctx.resume();}
 function tone(f0,f1,dur,type,vol,delay){if(!A.ctx||!A.on)return;const t=A.ctx.currentTime+(delay||0);
  const o=A.ctx.createOscillator(),g=A.ctx.createGain();o.type=type||'sine';
@@ -144,7 +150,14 @@ const SFX={jump:function(){tone(320,600,.13,'triangle',.15);},
  ui:function(){tone(700,940,.05,'sine',.08);},lock:function(){tone(190,130,.12,'square',.09);},
  talk:function(){tone(420+Math.random()*180,300,.05,'triangle',.05);},
  page:function(){nz(.14,.07,1600,600,.8);},
- bell:function(){const f=pick([440,523,587,659,784,880]);tone(f,f,1.8,'sine',.05);tone(f*2,f*2,1.2,'sine',.018,.02);}};
+ chain:function(n){const f=440*Math.pow(1.0595,Math.min(24,n*3));
+  tone(f,f*1.5,.16,'triangle',.13);tone(f*2,f*2,.1,'sine',.05,.03);},
+ stumpWind:function(){tone(150,300,.42,'sawtooth',.13);nz(.4,.09,300,900,.8);},
+ stumpSlam:function(){tone(120,44,.5,'sawtooth',.24);nz(.44,.24,700,90,.7);},
+ stumpStun:function(){[660,520,440,392].forEach(function(f,i){tone(f,f*.86,.2,'triangle',.11,i*.08);});},
+ stumpRoar:function(){tone(84,52,.8,'sawtooth',.2);nz(.7,.15,260,120,.6);},
+ mini:function(){[196,262,311,392].forEach(function(f,i){tone(f,f,.6,'triangle',.14,i*.13);});nz(.7,.12,200,90,.5);},
+ bell:function(){const f=pick(A.scale);tone(f,f,1.8,'sine',.05);tone(f*2,f*2,1.2,'sine',.018,.02);}};
 function vibe(ms){if(save.cfg.vibe&&navigator.vibrate){try{navigator.vibrate(ms);}catch(e){}}}
 
 /* ---------- СОХРАНЕНИЕ ---------- */
