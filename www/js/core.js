@@ -1,33 +1,33 @@
-// www/js/core.js — константы, палитра, утилиты, звук, сохранение, ввод, плавающий джойстик (+75%)
-// PERFORMANCE LAYER: ни одного backdrop-filter в игровых слоях, никаких записей в DOM каждый кадр,
-// позиционирование джойстика через transform (без layout), адаптивное внутреннее разрешение.
+// www/js/core.js — константы, палитра, шум, утилиты, звук, сохранение, ввод, плавающий джойстик
+// Бюджет пикселей фиксирован: композит всегда ≤ ~0.62 Мп, поэтому кадр не зависит от DPI телефона.
 'use strict';
 let VW=960,VH=540;
-const TILE=32,RW=80,RH=48,ART=2,MAXVW=1440;
+const TILE=32,RW=80,RH=48,ART=2,MAXVW=1440,CH=512;
 const cv=document.getElementById('screen'),ctx=cv.getContext('2d',{alpha:false});
-let RQ=1,DPR=1,LASTVW=0,LASTVH=0;
-function effRes(){return (typeof PERF!=='undefined'&&PERF.res)?PERF.res:1;}
+let RQ=1,RS=1,LASTVW=0,LASTVH=0;
+const PIXEL_BUDGET=620000;
 function applyViewport(){
  const w=Math.max(320,window.innerWidth||960),h=Math.max(240,window.innerHeight||540);
  let ar=w/h;if(ar<1.2)ar=1.2;
  let vw,vh;
  if(ar<=MAXVW/540){vh=540;vw=Math.round(540*ar);}
  else{vw=MAXVW;vh=Math.round(MAXVW/ar);}
- VW=clamp(vw,640,MAXVW);VH=clamp(vh,320,900);
- DPR=Math.min(window.devicePixelRatio||1,1.5);
- const bw=Math.max(2,Math.round(VW*RQ*DPR*effRes())),bh=Math.max(2,Math.round(VH*RQ*DPR*effRes()));
+ VW=clamp(vw,640,MAXVW);VH=clamp(vh,320,540);
+ const qf=clamp(RQ,.5,1.6),pf=(typeof PERF!=='undefined'&&PERF.res)?PERF.res:1;
+ RS=clamp(Math.sqrt(PIXEL_BUDGET*qf*qf*pf*pf/(VW*VH)),.45,1.5);
+ const bw=Math.max(2,Math.round(VW*RS)),bh=Math.max(2,Math.round(VH*RS));
  if(cv.width!==bw||cv.height!==bh){cv.width=bw;cv.height=bh;}
  const f=document.getElementById('frame');
- if(f){f.style.width=w+'px';f.style.height=h+'px';f.style.borderRadius='0';f.style.boxShadow='none';}
+ if(f&&(f.clientWidth!==w||f.clientHeight!==h)){f.style.width=w+'px';f.style.height=h+'px';}
+ if(f){f.style.borderRadius='0';f.style.boxShadow='none';}
  ctx.imageSmoothingEnabled=true;
- const sizeChanged=(VW!==LASTVW||VH!==LASTVH);LASTVW=VW;LASTVH=VH;
+ const changed=(VW!==LASTVW||VH!==LASTVH);LASTVW=VW;LASTVH=VH;
  if(typeof amb!=='undefined'){
-  const target=clamp(Math.round(VW*VH/5600),60,170);
+  const target=clamp(Math.round(VW*VH/6400),50,140);
   while(amb.length<target)amb.push({x:Math.random()*VW,y:Math.random()*VH,s:.2+Math.random()*.7,ph:Math.random()*99,sz:Math.random()<.25?3:2});
   while(amb.length>target)amb.pop();
-  if(sizeChanged)for(let i=0;i<amb.length;i++){amb[i].x=Math.random()*VW;amb[i].y=Math.random()*VH;}}
- if(typeof FREEZE!=='undefined')FREEZE.ok=false;
- if(typeof stickLayout==='function')stickLayout();
+  if(changed)for(let i=0;i<amb.length;i++){amb[i].x=Math.random()*VW;amb[i].y=Math.random()*VH;}}
+ if(typeof TERR!=='undefined')TERR.dirty=true;
 }
 function setQuality(q){RQ=clamp(+q||1,.5,1.6);applyViewport();}
 const $=function(id){return document.getElementById(id);};
@@ -47,6 +47,35 @@ function mk(w,h){const c=document.createElement('canvas');c.width=Math.max(1,Mat
 function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
 function ell(g,x,y,rx,ry){g.beginPath();g.ellipse(x,y,Math.max(.4,rx),Math.max(.4,ry),0,0,TAU);}
 function vgrad(g,x,y,h,c1,c2){const q=g.createLinearGradient(x,y,x,y+h);q.addColorStop(0,c1);q.addColorStop(1,c2);return q;}
+function hex2rgb(h){return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];}
+function rgba(h,a){const c=hex2rgb(h);return 'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';}
+function mixHex(a,b,t){const A2=hex2rgb(a),B2=hex2rgb(b);
+ return 'rgb('+Math.round(A2[0]+(B2[0]-A2[0])*t)+','+Math.round(A2[1]+(B2[1]-A2[1])*t)+','+Math.round(A2[2]+(B2[2]-A2[2])*t)+')';}
+/* ---- бесшовный периодический шум: основа органичных текстур ---- */
+function lat(ix,iy,per,sd){const x=((ix%per)+per)%per,y=((iy%per)+per)%per;return (hash2(x+sd*131,y+sd*71)%10000)/10000;}
+function pnoise(x,y,per,sd){
+ const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy;
+ const ux=fx*fx*(3-2*fx),uy=fy*fy*(3-2*fy);
+ const a=lat(ix,iy,per,sd),b=lat(ix+1,iy,per,sd),c=lat(ix,iy+1,per,sd),d=lat(ix+1,iy+1,per,sd);
+ return (a+(b-a)*ux)+((c+(d-c)*ux)-(a+(b-a)*ux))*uy;}
+function fbm(x,y,per,sd,oct){let v=0,amp=.5,f=1,norm=0;
+ for(let o=0;o<oct;o++){v+=pnoise(x*f,y*f,per*f,sd+o*17)*amp;norm+=amp;amp*=.5;f*=2;}
+ return v/norm;}
+const NPAT={};
+function noisePat(key,per,oct,sd,lo,hi,grain){
+ if(NPAT[key])return NPAT[key];
+ const N=256,o=mk(N,N),g=o.g,img=g.createImageData(N,N),d=img.data;
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+  const u=x/N*per,v=y/N*per;
+  let n=fbm(u,v,per,sd,oct);
+  if(grain)n=n*.72+fbm(u*4,v*4,per*4,sd+91,2)*.28;
+  const t=(n-.5)*2;
+  const i=(y*N+x)*4;
+  if(t>=0){d[i]=255;d[i+1]=255;d[i+2]=245;d[i+3]=Math.round(t*hi);}
+  else{d[i]=8;d[i+1]=14;d[i+2]=10;d[i+3]=Math.round(-t*lo);}
+ }
+ g.putImageData(img,0,0);
+ NPAT[key]=ctx.createPattern(o.c,'repeat');return NPAT[key];}
 
 /* ---------- ПАЛИТРА ---------- */
 const PAL={ink:'#16241d',ink2:'#24382c',ink3:'#3a5443',cream:'#f7f2e2',cream2:'#e8dfc6',cream3:'#cfc2a2',
@@ -55,13 +84,13 @@ const PAL={ink:'#16241d',ink2:'#24382c',ink3:'#3a5443',cream:'#f7f2e2',cream2:'#
  danger:'#d9503f',steel:'#c9d6cf',violet:'#8f7bd6'};
 const BIOMES=[
 {id:'roots',skyTop:'#0b1614',skyBot:'#173229',sun:'#2f6b52',far:'#1a352d',mid:'#22443a',near:'#2b5145',fore:'#0e1f1a',
- soil1:'#403628',soil2:'#241d16',soil3:'#564934',grass1:'#2f6b45',grass2:'#3f8a55',grass3:'#63b473',
+ soil1:'#4a3f2e',soil2:'#241d16',soil3:'#63553d',grass1:'#2f6b45',grass2:'#3f8a55',grass3:'#63b473',
  accent:'#79f2b4',fog:'#1d3b33',light:.62,ray:.10,pollen:'#79f2b4',sky2:'#12261f'},
 {id:'under',skyTop:'#b9d7de',skyBot:'#ece5cb',sun:'#fff2c6',far:'#a3bfa8',mid:'#719c74',near:'#4b7c56',fore:'#2c563a',
- soil1:'#6d583d',soil2:'#42352a',soil3:'#8d7452',grass1:'#3e7d4c',grass2:'#5fa85c',grass3:'#8ccb78',
+ soil1:'#7a6244',soil2:'#42352a',soil3:'#9c8158',grass1:'#3e7d4c',grass2:'#5fa85c',grass3:'#8ccb78',
  accent:'#a8e06a',fog:'#d3e2d0',light:1,ray:.20,pollen:'#f7f2e2',sky2:'#d8e6d4'},
 {id:'canopy',skyTop:'#a4d6ef',skyBot:'#f6f1d9',sun:'#fff8d6',far:'#c2dac7',mid:'#96c390',near:'#6da669',fore:'#4a8b54',
- soil1:'#7f6849',soil2:'#53422f',soil3:'#a08863',grass1:'#57994f',grass2:'#7fc46a',grass3:'#b6e08c',
+ soil1:'#8b7350',soil2:'#53422f',soil3:'#ad9268',grass1:'#57994f',grass2:'#7fc46a',grass3:'#b6e08c',
  accent:'#ffd479',fog:'#eaf5e4',light:1.18,ray:.30,pollen:'#fff3c4',sky2:'#cfe9f2'}];
 function biomeOf(gy){return gy>0?0:(gy<0?2:1);}
 
@@ -162,7 +191,7 @@ window.addEventListener('keyup',function(e){const m=KEYMAP[e.code];if(m){BTN[m]=
 window.addEventListener('blur',function(){for(const k in BTN)BTN[k]=0;stickRelease();});
 function readEdges(){for(const k in BTN){EDGE[k]=BTN[k]&&!PREV[k]?1:0;PREV[k]=BTN[k];}}
 
-/* ---------- ПЛАВАЮЩИЙ ДЖОЙСТИК +75%, только transform, без blur ---------- */
+/* ---------- ПЛАВАЮЩИЙ ДЖОЙСТИК ---------- */
 const STK={el:null,knob:null,zone:null,id:-1,cx:0,cy:0,r:90,size:180,restX:0,restY:0,on:false,
  fl:0,ft:0,fw:0,fh:0,lastW:0,lastH:0};
 const PADG={sx:0,sy:0,sr:90,ax:0,ay:0,ar:90,ok:false};
@@ -170,16 +199,15 @@ function stickStyle(){
  if(document.getElementById('stickStyle'))return;
  const s=document.createElement('style');s.id='stickStyle';
  s.textContent=
- /* глушим все backdrop-filter: на живом canvas они дают 5-10 fps */
  '.ov,.tb,#dlg,#pad #stick,#pad #acts .ab,.panel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}'+
- '.ov{background:rgba(7,16,13,.80)!important;background-image:'+
+ '.ov{background:rgba(7,16,13,.82)!important;background-image:'+
  'repeating-linear-gradient(45deg,rgba(121,242,180,.045) 0 2px,transparent 2px 5px),'+
- 'radial-gradient(120% 90% at 50% 0%,rgba(62,125,76,.20),rgba(7,16,13,.86) 70%)!important}'+
+ 'radial-gradient(120% 90% at 50% 0%,rgba(62,125,76,.20),rgba(7,16,13,.88) 70%)!important}'+
  '.ov.clear{background:none!important;background-image:none!important}'+
- '#ovTitle{background:none!important;background-image:linear-gradient(90deg,rgba(7,16,13,.86) 0%,rgba(7,16,13,.55) 46%,rgba(7,16,13,0) 78%)!important}'+
+ '#ovTitle{background:none!important;background-image:linear-gradient(90deg,rgba(7,16,13,.86) 0%,rgba(7,16,13,.5) 46%,rgba(7,16,13,0) 78%)!important}'+
  '.tb{background:linear-gradient(180deg,rgba(22,40,31,.94),rgba(11,22,18,.94))!important}'+
  '#dlg{background:linear-gradient(160deg,rgba(22,40,31,.97),rgba(11,22,18,.97))!important}'+
- '#pad #acts .ab{background:linear-gradient(180deg,rgba(20,36,28,.72),rgba(10,20,17,.72))!important}'+
+ '#pad #acts .ab{background:linear-gradient(180deg,rgba(20,36,28,.74),rgba(10,20,17,.74))!important}'+
  '#pad #zone{position:absolute;left:0;top:0;width:54%;height:100%;pointer-events:auto;touch-action:none;z-index:1}'+
  '#pad #stick{position:absolute;left:0;top:0;right:auto;bottom:auto;width:180px;height:180px;'+
  'margin-left:-90px;margin-top:-90px;pointer-events:none;z-index:2;opacity:.4;'+
@@ -204,7 +232,7 @@ function stickPlace(x,y){
 function stickLayout(){
  const f=$('frame');if(!f||!STK.el)return;
  const w=f.clientWidth||window.innerWidth,h=f.clientHeight||window.innerHeight;
- if(w===STK.lastW&&h===STK.lastH&&STK.size>0){stickPlace(STK.on?STK.cx:STK.restX,STK.on?STK.cy:STK.restY);return;}
+ if(w===STK.lastW&&h===STK.lastH&&STK.size>0)return;
  STK.lastW=w;STK.lastH=h;
  const size=Math.round(clamp(Math.min(w,h)*.4725,182,294));
  STK.size=size;STK.r=size/2;
