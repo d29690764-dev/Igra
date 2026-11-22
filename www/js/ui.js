@@ -1,4 +1,4 @@
-// www/js/ui.js — цикл, меню, кодекс, диалоги, КЛЯТВЫ (узлы), ЖУРНАЛ заданий, NPC, запуск
+// www/js/ui.js — цикл с интерполяцией кадров, меню, кодекс, диалоги, клятвы, журнал, запуск
 'use strict';
 const LORE=[
 {id:'l1',t:'О ЗОНТИКАХ',x:'Мухоморы уверены, что шляпка — это зонтик. Дождь они не видели ни разу, но зонтики у всех.'},
@@ -99,12 +99,15 @@ function dynNode(key){
  if(key==='trade_map')return{who:who,face:face,text:'...',trade:'map'};
  if(key==='trade_notch')return{who:who,face:face,text:'...',trade:'notch'};
  if(key.indexOf('offer_')===0){const q=QUESTS.filter(function(x){return x.id===key.slice(6);})[0];
+  if(!q)return null;
   return{who:who,face:face,text:q.d+' Награда: '+(q.rw.myc||0)+' мицелия'+(q.rw.notch?', '+q.rw.notch+' узел':'')+(q.rw.spores?', '+q.rw.spores+' спор':'')+'.',
    choices:[{t:'Берусь',to:'accept_'+q.id},{t:'Не сейчас',to:npc+'_hub'}]};}
  if(key.indexOf('accept_')===0){const q=QUESTS.filter(function(x){return x.id===key.slice(7);})[0];
-  acceptQuest(q);return{who:who,face:face,text:'Записал. У себя. На шляпке. Не потеряю — шляпка большая.',next:npc+'_hub'};}
+  if(!q)return null;acceptQuest(q);
+  return{who:who,face:face,text:'Записал. У себя. На шляпке. Не потеряю — шляпка большая.',next:npc+'_hub'};}
  if(key.indexOf('turn_')===0){const q=QUESTS.filter(function(x){return x.id===key.slice(5);})[0];
-  payQuest(q);return{who:who,face:face,text:'Принято. Держи. И не говори, что я щедрый — я просто плохо считаю.',next:npc+'_hub'};}
+  if(!q)return null;payQuest(q);
+  return{who:who,face:face,text:'Принято. Держи. И не говори, что я щедрый — я просто плохо считаю.',next:npc+'_hub'};}
  return null;}
 function resolveNode(key){return DIALOG[key]||dynNode(key);}
 function npcNode(id){
@@ -149,7 +152,7 @@ function doTrade(kind){
   closeDialogue();SFX.page();toast('КАРТА ЭТАЖА ОТКРЫТА. МОКРИУС ДОВОЛЕН.');return;}
  if(kind==='notch'){const n=save.met.notchBonus|0;
   if(n>=3){failTrade('Больше трёх узлов я не завяжу. Шляпка не резиновая.');return;}
-  if(run.spores<45){failTrade('Узел стоит 45 спор. У тебя '+run.spores+'.Come back later, милок.');return;}
+  if(run.spores<45){failTrade('Узел стоит 45 спор. У тебя '+run.spores+'. Заходи позже, милок.');return;}
   run.spores-=45;save.met.notchBonus=n+1;run.notches++;persist();
   closeDialogue();SFX.heal();burst(player.x+player.w/2,player.y+player.h/2,26,PAL.gold,2.8);
   toast('НОВЫЙ УЗЕЛ ЗАВЯЗАН. ТЕПЕРЬ '+(3+n+1));return;}
@@ -159,7 +162,6 @@ function dlgTick(){if(!dialogue)return;const n=resolveNode(dialogue.node);if(!n)
  if(dlgShown<n.text.length){dlgTimer++;if(dlgTimer>=2){dlgTimer=0;dlgShown+=2;
   if(dlgShown%6===0)SFX.talk();renderDialogue();}}
  if(EDGE.up||EDGE.jump||EDGE.atk)advDialogue();}
-/* ---------- новые NPC: дорисовка листов ---------- */
 function bakeExtraNpcs(){
  const fw=NPCS.fw,fh=NPCS.fh,cols=3,extra=['mokrius','mold'];
  const total=Object.keys(NPCS.map).length+extra.length*3;
@@ -206,7 +208,6 @@ function drawExtraNpc(g,t,ph){
   g.fillStyle=PAL.danger;ell(g,cx-8,by-35+b,2.4,1.6);g.fill();ell(g,cx+8,by-35+b,2.4,1.6);g.fill();
   g.strokeStyle=PAL.gold;g.lineWidth=2;g.beginPath();g.moveTo(cx+12,by-20);g.lineTo(cx+22,by-12);g.stroke();
   g.fillStyle=PAL.gold;ell(g,cx+23,by-11,2.6,2.6);g.fill();}}
-/* ---------- КЛЯТВЫ ---------- */
 let charmFrom='pause';
 function atBench(){return mode==='play'&&room&&(room.kind==='hub'||room.kind==='fire');}
 function buildCharms(){
@@ -219,7 +220,7 @@ function buildCharms(){
  for(let i=0;i<Math.max(run.notches,used);i++){const d=document.createElement('div');
   d.className='notch'+(i<used?(i>=run.notches?' over':' f'):'');dots.appendChild(d);}
  const list=$('charmList');list.innerHTML='';
- if(!run.owned.length){list.innerHTML='<div class="empty">Пока ни одной клятвы. Ищи тайники за споровыми вратами и покупай дары у Пуговки.</div>';}
+ if(!run.owned.length)list.innerHTML='<div class="empty">Пока ни одной клятвы. Ищи тайники за споровыми вратами и покупай дары у Пуговки.</div>';
  const grid=document.createElement('div');grid.className='charmgrid';
  run.owned.forEach(function(id){
   const r=RELICS.filter(function(q){return q.id===id;})[0];if(!r)return;
@@ -242,7 +243,6 @@ function buildCharms(){
   grid.appendChild(el);});
  list.appendChild(grid);
  $('charmHint').textContent=atBench()?'Ты у костра — можно менять клятвы свободно.':'Менять клятвы можно только у костра мицелия. Сейчас — просмотр.';}
-/* ---------- ЖУРНАЛ ---------- */
 function buildQuests(){
  const st=qstate(),box=$('questList');box.innerHTML='';
  let any=false;
@@ -260,12 +260,19 @@ function buildQuests(){
   bar.appendChild(fill);row.appendChild(bar);
   const meta=document.createElement('div');meta.className='qmeta';
   const l=document.createElement('span');l.innerHTML='ПРОГРЕСС <b>'+Math.min(e.p,q.goal)+' / '+q.goal+'</b>';meta.appendChild(l);
-  const rr2=document.createElement('span');
-  rr2.innerHTML='НАГРАДА <b>'+(q.rw.myc||0)+' МЦ'+(q.rw.notch?' + '+q.rw.notch+' УЗЕЛ':'')+(q.rw.spores?' + '+q.rw.spores+' СПОР':'')+'</b>';
-  meta.appendChild(rr2);row.appendChild(meta);
+  const rw=document.createElement('span');
+  rw.innerHTML='НАГРАДА <b>'+(q.rw.myc||0)+' МЦ'+(q.rw.notch?' + '+q.rw.notch+' УЗЕЛ':'')+(q.rw.spores?' + '+q.rw.spores+' СПОР':'')+'</b>';
+  meta.appendChild(rw);row.appendChild(meta);
   box.appendChild(row);});
  if(!any)box.innerHTML='<div class="empty">Журнал пуст. Поговори с Дедушкой Трюфелем у первого костра — он выдаст первую клятву.</div>';}
-/* ---------- цикл ---------- */
+function snapshot(){
+ if(player){player.px=player.x;player.py=player.y;}
+ if(boss){boss.px=boss.x;boss.py=boss.y;}
+ for(let i=0;i<foes.length;i++){const f=foes[i];f.px=f.x;f.py=f.y;}
+ for(let i=0;i<projs.length;i++){const q=projs[i];q.px=q.x;q.py=q.y;}
+ for(let i=0;i<drops.length;i++){const d=drops[i];d.px=d.x;d.py=d.y;}
+ for(let i=0;i<parts.length;i++){const p=parts[i];p.px=p.x;p.py=p.y;}
+ cam.px=cam.x;cam.py=cam.y;}
 function ambTick(){for(let i=0;i<amb.length;i++){const a=amb[i];a.y-=a.s;a.x+=Math.sin((tickN+a.ph)*.012)*.4;
   if(a.y<-6){a.y=VH+6;a.x=Math.random()*VW;}if(a.x<-6)a.x=VW+6;else if(a.x>VW+6)a.x=-6;}
  if(A.ready&&A.on){A.bell--;if(A.bell<=0){A.bell=ri(340,820);SFX.bell();}}}
@@ -274,7 +281,7 @@ function titleTick(){player.anim++;player.ground=true;
  cam.x=clamp(cam.x+.16,-Math.round(VW*.10),hi+Math.round(VW*.10));
  if(cam.x>=hi+Math.round(VW*.10)-1)cam.x=-Math.round(VW*.10);
  cam.y=lerp(cam.y,RH*TILE-VH,.05);updParts();}
-function tick(){tickN++;readEdges();ambTick();
+function tick(){snapshot();tickN++;readEdges();ambTick();
  if(dialogue){dlgTick();return;}
  if(banner){banner.t--;if(banner.t<=0||EDGE.jump||EDGE.atk||EDGE.dash)banner=null;return;}
  if(mode==='title'){titleTick();return;}
@@ -287,15 +294,25 @@ function tick(){tickN++;readEdges();ambTick();
  if(roomNameT>0)roomNameT--;if(toastT>0)toastT--;
  if(shake>.05&&!save.cfg.shake)shake=0;else if(shake>.05)shake*=.86;else shake=0;
  if(flash>0)flash--;}
+const STEP=1/60;
 let last=0,acc=0;
-function loop(now){requestAnimationFrame(loop);if(!last)last=now;
- let dt=(now-last)/1000;last=now;if(dt>.25)dt=.25;acc+=dt;let n=0;
- while(acc>=1/60&&n<5){tick();acc-=1/60;n++;}render();}
+function loop(now){
+ requestAnimationFrame(loop);
+ if(!last)last=now;
+ let dt=(now-last)/1000;last=now;
+ if(dt>.25)dt=.25;
+ acc+=dt;let n=0;
+ while(acc>=STEP&&n<6){tick();acc-=STEP;n++;}
+ if(acc>STEP)acc=STEP;
+ IALPHA=clamp(acc/STEP,0,1);
+ render();}
 const OVS={title:'ovTitle',pause:'ovPause',cfg:'ovCfg',myc:'ovMyc',codex:'ovCodex',relic:'ovRelic',
  dead:'ovDead',win:'ovWin',map:'ovMap',charm:'ovCharm',quest:'ovQuest'};
 function show(name){for(const k in OVS)$(OVS[k]).classList.toggle('on',k===name);
  overlay=name||null;document.body.classList.toggle('play',mode==='play');
- $('btnPause').style.display=mode==='play'?'flex':'none';}
+ $('btnPause').style.display=mode==='play'?'flex':'none';
+ if(!mode||overlay)stickRelease();
+ stickLayout();padGeomRefresh();}
 function togglePause(){if(mode!=='play')return;
  if(dialogue){closeDialogue();return;}
  if(overlay==='pause')show(null);
@@ -313,7 +330,9 @@ function buildTitle(){world=genWorld(1);room=buildRoom(world.start);run=null;bos
  const f=room.props.filter(function(o){return o.t==='fire';})[0];
  const sx=f?f.x:19*TILE,sy=f?f.y:24*TILE;
  player.x=safeSpawn(sx,sy)-10;player.y=sy-player.h;player.face=-1;
- cam.x=clamp(player.x-VW/2,0,Math.max(0,RW*TILE-VW));cam.y=RH*TILE-VH;mode='title';}
+ player.px=player.x;player.py=player.y;
+ cam.x=clamp(player.x-VW/2,0,Math.max(0,RW*TILE-VW));cam.y=RH*TILE-VH;
+ cam.px=cam.x;cam.py=cam.y;mode='title';}
 function titleInfo(){const st=qstate();let act=0,done=0;
  QUESTS.forEach(function(q){if(st[q.id].s==='on')act++;if(st[q.id].s==='done')done++;});
  $('titleInfo').innerHTML='ГЛУБИНА '+save.depth+' &nbsp;·&nbsp; МИЦЕЛИЙ '+save.myc+' &nbsp;·&nbsp; ПОБЕД '+save.wins+
@@ -337,7 +356,7 @@ function buildCfg(){const sd=$('segDiff');sd.innerHTML='';
   const b=document.createElement('button');b.textContent=t[1]+(save.cfg[t[0]]?' ВКЛ':' ВЫКЛ');
   b.className=save.cfg[t[0]]?'sel':'';
   b.addEventListener('click',function(){save.cfg[t[0]]=save.cfg[t[0]]?0:1;persist();SFX.ui();syncSound();buildCfg();
-   $('pad').classList.toggle('touch',!!save.cfg.touch);});st.appendChild(b);});}
+   $('pad').classList.toggle('touch',!!save.cfg.touch);stickLayout();padGeomRefresh();});st.appendChild(b);});}
 function buildMyc(){$('mycBal').textContent='МИЦЕЛИЙ: '+save.myc;const box=$('upList');box.innerHTML='';
  UPG.forEach(function(u){const lv=save.up[u.id],cost=u.cost(lv),maxed=lv>=u.max;
   const row=document.createElement('div');row.className='up';
@@ -362,7 +381,7 @@ function buildCodex(){
   b.className=codexTab===t[0]?'sel':'';
   b.addEventListener('click',function(){codexTab=t[0];SFX.ui();buildCodex();});tb.appendChild(b);});
  const body=$('codexBody');
- if(codexTab==='ctrl')body.innerHTML=rowsHTML([['ДВИЖЕНИЕ','WASD / стрелки · левый джойстик'],
+ if(codexTab==='ctrl')body.innerHTML=rowsHTML([['ДВИЖЕНИЕ','WASD / стрелки · джойстик: коснись любой точки слева — база встанет под палец'],
   ['ПРЫЖОК','ПРОБЕЛ, K · ПРЫЖ (удерживай — выше)'],['УДАР','J, X · УДАР'],
   ['ВВЕРХ / ВНИЗ','W или S + удар · джойстик ↑/↓ + УДАР'],['РЫВОК','SHIFT, L · РЫВОК'],
   ['ЧИХАНИЕ','I, V · ЧИХ (3 заряда)'],['РАЗГОВОР / КОСТЁР','W возле объекта · джойстик ↑'],
@@ -375,6 +394,7 @@ function buildCodex(){
   ['ВРАТА','Споровые врата пропускают только рывок. За ними тайники.'],
   ['КОСТЁР','Лечит, сохраняет точку возврата и позволяет менять клятвы.'],
   ['УЗЛЫ','Клятвы стоят узлов. Узлы дают задания и Тётушка Плесень.'],
+  ['ДЖОЙСТИК','Плавающий: база появляется под пальцем и едет за ним, если тянуть далеко.'],
   ['СМЕРТЬ','Забег кончается. Половина спор становится мицелием. Клятвы и журнал остаются.'],
   ['ЗАПИСИ','Светящиеся таблички пополняют Кодекс и продвигают клятву «ГОЛОС КРОН».']]);
  else if(codexTab==='foes')body.innerHTML=rowsHTML([
@@ -392,8 +412,7 @@ function buildCodex(){
   ['ГРАВИТАЦИОННЫЙ БУНТ','Святилище II: второй толчок в воздухе.'],
   ['ЧИХАНИЕ ГРИБНИЦЫ','Святилище III: три заряда спор — круговой взрыв.'],
   ['ЗАРЯДЫ','Каждый удар по живой твари и каждый сбитый плевок дают заряд.']]);
- else if(codexTab==='charms')body.innerHTML=rowsHTML(RELICS.map(function(r){
-  return [r.n+' ('+r.cost+' уз.)',r.d];}));
+ else if(codexTab==='charms')body.innerHTML=rowsHTML(RELICS.map(function(r){return [r.n+' ('+r.cost+' уз.)',r.d];}));
  else if(codexTab==='npc')body.innerHTML=rowsHTML([
   ['ДЕДУШКА ТРЮФЕЛЬ','Первый костёр. Архивариус, выдаёт клятвы и двадцать мицелия в долг памяти.'],
   ['ТЁТУШКА ПЛЕСЕНЬ','Первый костёр. Вяжет дополнительные узлы за 45 спор. Максимум три.'],
@@ -402,12 +421,13 @@ function buildCodex(){
  else{let h='';LORE.forEach(function(l){const got=save.lore.indexOf(l.id)>=0;
    h+='<div class="lore'+(got?'':' locked')+'"><b>'+l.t+'</b><br>'+(got?l.x:'Запись ещё не найдена в лесу.')+'</div>';});
   body.innerHTML=h;}}
-function resize(){applyViewport();
+function resize(){applyViewport();stickLayout();padGeomRefresh();
  const w=window.innerWidth,h=window.innerHeight;
  document.body.classList.toggle('rot',h>w*1.15&&w<860);}
 let rsT=0;
 function queueResize(){clearTimeout(rsT);rsT=setTimeout(resize,90);}
-function on(id,fn){$(id).addEventListener('click',function(e){e.preventDefault();aInit();aResume();SFX.ui();fn();});}
+function on(id,fn){const el=$(id);if(!el)return;
+ el.addEventListener('click',function(e){e.preventDefault();aInit();aResume();SFX.ui();fn();});}
 on('bPlay',function(){startRun();});
 on('bQuestTitle',function(){buildQuests();charmFrom='title';show('quest');});
 on('bMyc',function(){buildMyc();show('myc');});
@@ -434,19 +454,22 @@ on('bWinMenu',function(){save.depth++;persist();buildTitle();titleInfo();show('t
 on('bWipe',function(){if(window.confirm('Стереть весь прогресс грибницы? Клятвы и журнал тоже исчезнут.')){
  try{localStorage.removeItem(SKEY);localStorage.removeItem(OLDKEY);}catch(e){}
  save=load();persist();buildCfg();buildMyc();titleInfo();syncSound();
- $('pad').classList.toggle('touch',!!save.cfg.touch);}});
+ $('pad').classList.toggle('touch',!!save.cfg.touch);stickLayout();}});
 $('btnSound').addEventListener('click',function(e){e.preventDefault();aInit();aResume();
  save.cfg.sound=save.cfg.sound?0:1;persist();syncSound();buildCfg();});
 $('btnPause').addEventListener('click',function(e){e.preventDefault();aInit();aResume();togglePause();});
 window.addEventListener('resize',queueResize);
-window.addEventListener('orientationchange',function(){setTimeout(resize,220);setTimeout(resize,600);});
+window.addEventListener('orientationchange',function(){setTimeout(resize,220);setTimeout(resize,650);});
 if(window.visualViewport)window.visualViewport.addEventListener('resize',queueResize);
 document.addEventListener('contextmenu',function(e){e.preventDefault();});
 document.addEventListener('pointerdown',function(){aInit();aResume();},{passive:true});
 document.addEventListener('touchmove',function(e){if(e.touches.length>1)e.preventDefault();},{passive:false});
-document.addEventListener('visibilitychange',function(){if(document.hidden&&mode==='play'&&!overlay&&!dialogue)show('pause');});
+document.addEventListener('visibilitychange',function(){
+ if(document.hidden){last=0;acc=0;stickRelease();if(mode==='play'&&!overlay&&!dialogue)show('pause');}});
 setQuality(save.cfg.qual||1);
-bakeAllArt();bakeSprites();bakeExtraNpcs();qstate();
+bakeAllArt();bakeSprites();bakeExtraNpcs();qstate();stickInit();
 (function(){const g=$('crest').getContext('2d');g.clearRect(0,0,128,128);g.drawImage(icon('cap'),0,0,128,128);})();
 resize();buildTitle();buildCfg();buildMyc();titleInfo();syncSound();
-$('pad').classList.toggle('touch',!!save.cfg.touch);show('title');requestAnimationFrame(loop);
+$('pad').classList.toggle('touch',!!save.cfg.touch);
+show('title');stickLayout();padGeomRefresh();
+requestAnimationFrame(loop);
