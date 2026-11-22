@@ -1,4 +1,4 @@
-// www/js/ui.js — цикл с интерполяцией, ленивая выпечка фонов, меню без forced layout, стоп-кадр
+// www/js/ui.js — цикл, меню, кодекс, диалоги, клятвы, журнал (включая клятву на Ворчуна), статистика
 'use strict';
 const LORE=[
 {id:'l1',t:'О ЗОНТИКАХ',x:'Мухоморы уверены, что шляпка — это зонтик. Дождь они не видели ни разу, но зонтики у всех.'},
@@ -13,13 +13,16 @@ const LORE=[
 {id:'l10',t:'О ПЛЕТЁЛЬЩИКАХ',x:'Плетельщики вяжут паутину из старых обещаний. Липнет к плащу намертво.'},
 {id:'l11',t:'О МИНАХ',x:'Спорангий-мина не нападает. Он просто очень хочет обняться. Один раз.'},
 {id:'l12',t:'О ПЛЕСЕНИ',x:'Тётушка Плесень вяжет узлы быстрее, чем ты успеваешь о них пожалеть.'},
+{id:'l13',t:'О ВОРЧУНАХ',x:'Пень-Ворчун был деревом, пока не решил, что стоять — это тоже профессия. С тех пор он злится на всех, кто ходит.'},
+{id:'l14',t:'О ЦЕПОЧКАХ',x:'Грибница считает отскоки. Три подряд — она замечает. Восемь — она восхищается. Двенадцать — она нервно курит.'},
 {id:'mother',t:'ПОСЛЕ БИТВЫ',x:'Матерь опала тихо, как шляпка с ножки. Лес выдохнул. Кто-то внизу уже точит новый зонтик.'}];
 const QUESTS=[
 {id:'q_oath',giver:'truffle',n:'ПЕРВАЯ КЛЯТВА',d:'Надень одновременно две клятвы у костра.',goal:2,type:'equip',rw:{myc:25,notch:1}},
 {id:'q_garden',giver:'truffle',n:'ТИХИЙ САД',d:'Успокой 14 мухоморов. Они не поймут, но лес оценит.',goal:14,type:'amanita',rw:{myc:40,spores:20}},
-{id:'q_voice',giver:'truffle',n:'ГОЛОС КРОН',d:'Прочти 4 таблички в лесу.',goal:4,type:'lore',rw:{myc:35,notch:1}},
+{id:'q_voice',giver:'truffle',n:'ГОЛОС КРОН',d:'Прочти 5 табличек в лесу.',goal:5,type:'lore',rw:{myc:35,notch:1}},
 {id:'q_debt',giver:'pugovka',n:'СПОРНЫЙ ДОЛГ',d:'Собери 90 спор за один забег.',goal:90,type:'spores',rw:{myc:30,notch:1}},
 {id:'q_weaver',giver:'mokrius',n:'ПЛЕТЕЛЬЩИКИ',d:'Сними 6 плетельщиков с крон.',goal:6,type:'weaver',rw:{myc:45,spores:30}},
+{id:'q_stump',giver:'truffle',n:'ВОРЧУН НА ПНЕ',d:'Успокой 2 Пенёк-Ворчунов. Оглушённый пень получает двойной урон.',goal:2,type:'stump',rw:{myc:70,notch:1}},
 {id:'q_heart',giver:'truffle',n:'СЕРДЦЕ МИЦЕЛИЯ',d:'Победи Матерь Мухоморов.',goal:1,type:'mother',rw:{myc:120,notch:2}}];
 const QGIVER={truffle:'ДЕДУШКА ТРЮФЕЛЬ',pugovka:'ПУГОВКА',mokrius:'ГОСПОДИН МОКРИУС'};
 function qstate(){if(!save.quest)save.quest={};
@@ -43,8 +46,10 @@ function acceptQuest(q){qget(q.id).s='on';
  if(q.type==='lore')qget(q.id).p=Math.min(q.goal,save.lore.length);
  if(q.type==='equip'&&run)qget(q.id).p=Math.min(q.goal,run.relics.length);
  if(q.type==='spores'&&run)qget(q.id).p=Math.min(q.goal,run.spores);
+ if(q.type==='stump')qget(q.id).p=Math.min(q.goal,save.met.stumpsDone|0);
  persist();SFX.page();toast('КЛЯТВА ПРИНЯТА: '+q.n);}
 function payQuest(q){const e=qget(q.id);e.s='done';
+ if(q.type==='stump')save.met.stumpsDone=(save.met.stumps|0);
  if(q.rw.myc)save.myc+=q.rw.myc;
  if(q.rw.notch){save.met.notchBonus=(save.met.notchBonus|0)+q.rw.notch;if(run)run.notches+=q.rw.notch;}
  if(q.rw.spores&&run)run.spores+=q.rw.spores;
@@ -77,7 +82,7 @@ function dynNode(key){
  if(key==='truffle_hub'){
   if(turn)ch.push({t:'Сдать: '+turn.n,to:'turn_'+turn.id});
   if(offer)ch.push({t:'Взять клятву',to:'offer_'+offer.id});
-  ch.push({t:'О клятвах и узлах',to:'talk_oath'},{t:'Уйти',to:'truffle_bye'});
+  ch.push({t:'О пого-цепочках',to:'talk_chain'},{t:'О клятвах и узлах',to:'talk_oath'},{t:'Уйти',to:'truffle_bye'});
   return{who:who,face:face,text:turn?'О! Ты справился. Я почти помню, что просил.':'Архив на месте, плесень тоже. Чем помочь?',choices:ch};}
  if(key==='pugovka_hub'){
   if(turn)ch.push({t:'Сдать: '+turn.n,to:'turn_'+turn.id});
@@ -87,7 +92,7 @@ function dynNode(key){
  if(key==='mokrius_hub'){
   if(turn)ch.push({t:'Сдать: '+turn.n,to:'turn_'+turn.id});
   if(offer)ch.push({t:'Взять клятву',to:'offer_'+offer.id});
-  ch.push({t:'Купить карту этажа (25 спор)',to:'trade_map'},{t:'Уйти',to:'mokrius_bye'});
+  ch.push({t:'Купить карту этажа (25 спор)',to:'trade_map'},{t:'О ворчунах',to:'talk_stump'},{t:'Уйти',to:'mokrius_bye'});
   return{who:who,face:face,text:'Кроны я знаю наизусть. Продаю знание оптом, в розницу — грустно.',choices:ch};}
  if(key==='mold_hub'){
   const n=save.met.notchBonus|0;
@@ -95,6 +100,8 @@ function dynNode(key){
   ch.push({t:'О клятвах',to:'talk_oath'},{t:'Уйти',to:'mold_bye'});
   return{who:who,face:face,text:'Узлов у тебя '+(3+n)+'. Маловато для характера, но на первое время хватит.',choices:ch};}
  if(key==='talk_oath')return{who:who,face:face,text:'Клятвы надеваются у костра: пауза → КЛЯТВЫ. Каждая ест узлы. Снял одну — надел другую. Грибница не терпит жадности.',next:npc+'_hub'};
+ if(key==='talk_chain')return{who:who,face:face,text:'Бей вниз по твари, отскакивай и бей снова, не касаясь земли. Три подряд — грибница платит спорами. Восемь — насыщает все заряды разом.',next:npc+'_hub'};
+ if(key==='talk_stump')return{who:who,face:face,text:'Пень-Ворчун бьёт корнями по земле. Пережди удар — он оглушит себя сам. Вот тогда его кора мягкая, как совесть.',next:npc+'_hub'};
  if(key==='trade_relic')return{who:who,face:face,text:'...',trade:'relic'};
  if(key==='trade_map')return{who:who,face:face,text:'...',trade:'map'};
  if(key==='trade_notch')return{who:who,face:face,text:'...',trade:'notch'};
@@ -219,7 +226,7 @@ function buildCharms(){
  for(let i=0;i<Math.max(run.notches,used);i++){const d=document.createElement('div');
   d.className='notch'+(i<used?(i>=run.notches?' over':' f'):'');dots.appendChild(d);}
  const list=$('charmList');list.innerHTML='';
- if(!run.owned.length)list.innerHTML='<div class="empty">Пока ни одной клятвы. Ищи тайники за споровыми вратами и покупай дары у Пуговки.</div>';
+ if(!run.owned.length)list.innerHTML='<div class="empty">Пока ни одной клятвы. Ищи тайники за споровыми вратами, побеждай Ворчунов и покупай дары у Пуговки.</div>';
  const grid=document.createElement('div');grid.className='charmgrid';
  run.owned.forEach(function(id){
   const r=RELICS.filter(function(q){return q.id===id;})[0];if(!r)return;
@@ -264,6 +271,18 @@ function buildQuests(){
   meta.appendChild(rw);row.appendChild(meta);
   box.appendChild(row);});
  if(!any)box.innerHTML='<div class="empty">Журнал пуст. Поговори с Дедушкой Трюфелем у первого костра — он выдаст первую клятву.</div>';}
+function statHTML(gain){
+ const t=Math.floor(run.time/60),mm=Math.floor(t/60),ss=t%60;
+ return '<span>ЛОКАЦИЙ ПРОЙДЕНО</span><b>'+run.rooms+'</b>'+
+ '<span>ТВАРЕЙ ПОВЕРЖЕНО</span><b>'+run.kills+'</b>'+
+ '<span>ВОРЧУНОВ УСПОКОЕНО</span><b>'+(save.met.stumps|0)+'</b>'+
+ '<span>ЛУЧШАЯ ПОГО-ЦЕПЬ</span><b>×'+(run.bestChain|0)+'</b>'+
+ '<span>СПОР СОБРАНО</span><b>'+run.spores+'</b>'+
+ '<span>КЛЯТВ В СУМКЕ</span><b>'+run.owned.length+'</b>'+
+ '<span>ВРЕМЯ</span><b>'+mm+':'+(ss<10?'0':'')+ss+'</b>'+
+ '<span>МИЦЕЛИЙ</span><b>+'+gain+'</b>'+
+ '<span>СЛОЖНОСТЬ</span><b>'+DIFF[save.cfg.diff].n+'</b>'+
+ '<span>СЕМЯ</span><b>'+run.seed.toString(16).toUpperCase().slice(0,6)+'</b>';}
 function snapshot(){
  if(player){player.px=player.x;player.py=player.y;}
  if(boss){boss.px=boss.x;boss.py=boss.y;}
@@ -320,7 +339,7 @@ function togglePause(){if(mode!=='play')return;
  if(overlay==='pause')show(null);
  else if(!overlay){SFX.ui();ensureRun();
   $('pauseInfo').textContent='СПОРЫ: '+run.spores+'   УЗЛЫ: '+usedNotches()+'/'+run.notches+
-   '   КЛЯТВ: '+run.owned.length+'   '+DIFF[save.cfg.diff].n+'   ·   FPS ~'+PERF.fps;
+   '   ЦЕПЬ ×'+(run.bestChain|0)+'   '+DIFF[save.cfg.diff].n+'   ·   FPS ~'+PERF.fps;
   show('pause');}
  else if(overlay==='map'||overlay==='cfg'||overlay==='charm'||overlay==='quest')show('pause');}
 function toggleMap(){if(mode!=='play'||dialogue)return;if(overlay==='map')show(null);
@@ -329,7 +348,7 @@ function startRun(){aInit();aResume();world=genWorld(save.depth);newRun();ensure
  loadRoom('0,0','spawn');show(null);SFX.fire();
  toast('НАЙДИ СЕРДЦЕ МИЦЕЛИЯ. И ПОЗДОРОВАЙСЯ С ДЕДУШКОЙ.');}
 function buildTitle(){world=genWorld(1);room=buildRoom(world.start);run=null;boss=null;
- foes=[];projs=[];drops=[];parts=[];player=makePlayer(0,0);
+ foes.length=0;projs.length=0;drops.length=0;parts.length=0;player=makePlayer(0,0);
  const f=room.props.filter(function(o){return o.t==='fire';})[0];
  const sx=f?f.x:19*TILE,sy=f?f.y:24*TILE;
  player.x=safeSpawn(sx,sy)-10;player.y=sy-player.h;player.face=-1;
@@ -339,11 +358,13 @@ function buildTitle(){world=genWorld(1);room=buildRoom(world.start);run=null;bos
 function titleInfo(){const st=qstate();let act=0,done=0;
  QUESTS.forEach(function(q){if(st[q.id].s==='on')act++;if(st[q.id].s==='done')done++;});
  $('titleInfo').innerHTML='ГЛУБИНА '+save.depth+' &nbsp;·&nbsp; МИЦЕЛИЙ '+save.myc+' &nbsp;·&nbsp; ПОБЕД '+save.wins+
- '<br>УЗЛОВ: '+(3+(save.met.notchBonus|0))+' &nbsp;·&nbsp; КЛЯТВ: '+act+' в работе, '+done+' сдано'+
- '<br>СЛОЖНОСТЬ: '+DIFF[save.cfg.diff].n+' &nbsp;·&nbsp; ЗАПИСЕЙ: '+save.lore.length+'/'+LORE.length+
+ '<br>УЗЛОВ: '+(3+(save.met.notchBonus|0))+' &nbsp;·&nbsp; ВОРЧУНОВ: '+(save.met.stumps|0)+
+ '<br>КЛЯТВ: '+act+' в работе, '+done+' сдано &nbsp;·&nbsp; ЗАПИСЕЙ: '+save.lore.length+'/'+LORE.length+
+ '<br>СЛОЖНОСТЬ: '+DIFF[save.cfg.diff].n+
  (questReadyCount()?'<br><span class="tg">ЕСТЬ ГОТОВЫЕ КЛЯТВЫ — СДАЙ ИХ ГРИБАМ.</span>':'');}
 function syncSound(){A.on=!!save.cfg.sound;if(A.master)A.master.gain.value=A.on?.5:0;
- const b=$('btnSound');b.classList.toggle('off',!A.on);b.innerHTML=A.on?'&#9834;':'&#10005;';}
+ const b=$('btnSound');b.classList.toggle('off',!A.on);b.innerHTML=A.on?'&#9834;':'&#10005;';
+ b.title=A.on?'Звук включён — нажми, чтобы заглушить всё':'Звук выключен — нажми, чтобы вернуть';}
 function buildCfg(){const sd=$('segDiff');sd.innerHTML='';
  DIFF.forEach(function(d,i){const b=document.createElement('button');b.textContent=d.n;
   b.className=save.cfg.diff===i?'sel':'';
@@ -393,15 +414,16 @@ function buildCodex(){
   ['КАРТА / ПАУЗА','M / ESC · кнопки сверху']]);
  else if(codexTab==='tips')body.innerHTML=rowsHTML([
   ['ПОГО','Удар вниз в воздухе отскакивает от тварей, шипов и батутов и возвращает рывок.'],
+  ['ЦЕПОЧКА','Не касайся земли между ударами вниз: ×3 и ×5 дают споры, ×8 насыщает все заряды.'],
+  ['ВОРЧУН','Пень бьёт корнями по земле и оглушает себя. В оглушении он получает двойной урон.'],
   ['СТЕНЫ','Держи направление к стене и жми прыжок — плащ оттолкнётся.'],
-  ['НИТИ','Нити мицелия пронизывают локацию: по ним ползают вверх и вниз.'],
+  ['НИТИ','Нити мицелия пронизывают локацию: по ним ползают вверх и вниз, тело само центрируется.'],
   ['ПОТОКИ','Светящиеся столбы спор поднимают вверх без прыжков.'],
   ['ВРАТА','Споровые врата пропускают только рывок. За ними тайники.'],
   ['КОСТЁР','Лечит, сохраняет точку возврата и позволяет менять клятвы.'],
   ['УЗЛЫ','Клятвы стоят узлов. Узлы дают задания и Тётушка Плесень.'],
-  ['ДЖОЙСТИК','Плавающий: база появляется под пальцем и едет за ним, если тянуть далеко.'],
-  ['СМЕРТЬ','Забег кончается. Половина спор становится мицелием. Клятвы и журнал остаются.'],
-  ['ЗАПИСИ','Светящиеся таблички пополняют Кодекс и продвигают клятву «ГОЛОС КРОН».']]);
+  ['ОДНА МАСКА','Когда остаётся одна маска, лес краснеет по краям — это предупреждение, не помеха.'],
+  ['СМЕРТЬ','Забег кончается. Половина спор становится мицелием. Клятвы и журнал остаются.']]);
  else if(codexTab==='foes')body.innerHTML=rowsHTML([
   ['МОКРИЦА-СПОРОВИК','Стажёр. Ползает и бросается в рывок, если почует шляпку рядом.'],
   ['МУХОМОР-ПРЫГУН','Приседает, копит обиду и прыгает точно в тебя.'],
@@ -411,6 +433,7 @@ function buildCodex(){
   ['СПОРОМОТЫЛЁК','Кружит и пикирует. Отличная опора для пого-прыжков.'],
   ['ПЛЕТЕЛЬЩИК','Живёт на кронах. Вяжет паутину из обещаний — плащ тяжелеет.'],
   ['ЭЛИТА','Крупнее, злее, в золотой пыли. Считается за двоих в клятвах.'],
+  ['ПЕНЁК-ВОРЧУН','Мини-босс. Замах → удар корнями → оглушение. Дарит клятву и 20 мицелия.'],
   ['МАТЕРЬ МУХОМОРОВ','Три фазы: плевки, спорный дождь, таран. Призывает прыгунов.']]);
  else if(codexTab==='abil')body.innerHTML=rowsHTML([
   ['ПАНИЧЕСКОЕ СКОЛЬЖЕНИЕ','Святилище I: рывок сквозь тварей и врата, неуязвимость.'],
