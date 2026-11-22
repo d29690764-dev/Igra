@@ -1,5 +1,6 @@
 // www/js/render.js — пейзаж на весь экран, свет, атмосфера, спрайты, HUD, карта, баннер
 'use strict';
+let renderErr='';
 function drawLayer(img,par,W,H){
  const oy=-(H-VH)-40-cam.y*par*.34;
  let x=-((cam.x*par)%W);if(x>0)x-=W;
@@ -28,33 +29,27 @@ function drawBG(){const bi=room?room.bi:1,p=BIOMES[bi],B=getBG(bi);
    ctx.fillStyle=rg;ctx.beginPath();ctx.moveTo(bx,0);ctx.lineTo(bx+90,0);
    ctx.lineTo(bx+250,VH);ctx.lineTo(bx+120,VH);ctx.closePath();ctx.fill();}
   ctx.restore();}}
-function drawOOB(){const p=BIOMES[room.bi],M=760,rw=RW*TILE,rh=RH*TILE;
+function drawOOB(){if(!room)return;
+ const p=BIOMES[room.bi],M=760,rw=RW*TILE,rh=RH*TILE;
  const bands=[[-M,-M,M,rh+2*M,'L'],[rw,-M,M,rh+2*M,'R'],[-M,-M,rw+2*M,M,'T'],[-M,rh,rw+2*M,M,'B']];
  for(let i=0;i<bands.length;i++){const b=bands[i],x=b[0],y=b[1],w=b[2],h=b[3],side=b[4];
   let g;
-  if(side==='L')g=ctx.createLinearGradient(x,0,x+w,0);
-  else if(side==='R')g=ctx.createLinearGradient(x,0,x+w,0);
-  else if(side==='T')g=ctx.createLinearGradient(0,y,0,y+h);
+  if(side==='L'||side==='R')g=ctx.createLinearGradient(x,0,x+w,0);
   else g=ctx.createLinearGradient(0,y,0,y+h);
   if(side==='L'||side==='T'){g.addColorStop(0,p.soil2);g.addColorStop(1,p.soil1);}
   else{g.addColorStop(0,p.soil1);g.addColorStop(1,p.soil2);}
   ctx.fillStyle=g;ctx.fillRect(x,y,w,h);
   ctx.fillStyle=p.soil3;
-  const step=54;
+  const step=54,nx=Math.max(1,Math.floor(w/step)),ny=Math.max(1,Math.floor(h/step));
   for(let k=0;k<70;k++){
-   const hx=x+((hash2(k+i*31,7)%(w/step|0||1))*step);
-   const hy=y+((hash2(k+i*17,13)%(h/step|0||1))*step);
+   const hx=x+(hash2(k+i*31,7)%nx)*step,hy=y+(hash2(k+i*17,13)%ny)*step;
    ctx.globalAlpha=.22+(k%4)*.06;ell(ctx,hx,hy,4+(k%3)*2,3+(k%2)*2);ctx.fill();}
   ctx.globalAlpha=1;
   ctx.fillStyle=p.grass1;
-  if(side==='L'){ctx.fillRect(x+w-7,y,7,h);
-   for(let yy=y;yy<y+h;yy+=26){ctx.fillRect(x+w-13,yy,6,13);}}
-  else if(side==='R'){ctx.fillRect(x,y,7,h);
-   for(let yy=y;yy<y+h;yy+=26){ctx.fillRect(x+7,yy+11,6,13);}}
-  else if(side==='T'){ctx.fillRect(x,y+h-7,w,7);
-   for(let xx=x;xx<x+w;xx+=26){ctx.fillRect(xx,y+h-13,13,6);}}
-  else{ctx.fillRect(x,y,w,7);
-   for(let xx=x;xx<x+w;xx+=26){ctx.fillRect(xx+11,y+7,13,6);}}
+  if(side==='L'){ctx.fillRect(x+w-7,y,7,h);for(let yy=y;yy<y+h;yy+=26)ctx.fillRect(x+w-13,yy,6,13);}
+  else if(side==='R'){ctx.fillRect(x,y,7,h);for(let yy=y;yy<y+h;yy+=26)ctx.fillRect(x+7,yy+11,6,13);}
+  else if(side==='T'){ctx.fillRect(x,y+h-7,w,7);for(let xx=x;xx<x+w;xx+=26)ctx.fillRect(xx,y+h-13,13,6);}
+  else{ctx.fillRect(x,y,w,7);for(let xx=x;xx<x+w;xx+=26)ctx.fillRect(xx+11,y+7,13,6);}
   ctx.fillStyle=PAL.ink;
   if(side==='L')ctx.fillRect(x+w-2.5,y,2.5,h);
   else if(side==='R')ctx.fillRect(x,y,2.5,h);
@@ -85,8 +80,8 @@ function drawSlash(p){if(p.atkT<=0)return;
  ctx.strokeStyle='rgba(245,196,85,'+(.5*(1-prog))+')';ctx.lineWidth=3;
  ctx.beginPath();ctx.arc(cx,cy,reach*.98,a0,a1);ctx.stroke();
  ctx.restore();}
-function drawFoeSprite(f){const s=FOE_SIZE[f.type],sc=f.type==='brute'?1.05:1.15;
- const w=s[0]*sc,h=s[1]*sc,x=f.x+f.w/2-w/2,y=f.y+f.h-h+2;
+function drawFoeSprite(f){const s=FOE_SIZE[f.type];if(!s)return;
+ const sc=f.type==='brute'?1.05:1.15,w=s[0]*sc,h=s[1]*sc,x=f.x+f.w/2-w/2,y=f.y+f.h-h+2;
  shadow(f.x+f.w/2,f.y+f.h+2,f.w*.45);
  if(f.flash>0){ctx.save();ctx.filter='brightness(2.2) saturate(0.3)';blit(FOES,foeFrame(f),x,y,w,h,f.face<0);ctx.restore();}
  else blit(FOES,foeFrame(f),x,y,w,h,f.face<0);
@@ -110,15 +105,17 @@ function drawPropSprite(o){const fr=Math.floor(tickN/9)%4;
   ctx.fillStyle=rg;ctx.fillRect(o.x-110,o.y-120,220,180);ctx.restore();
   if(tickN%8===0&&parts.length<380)parts.push({x:o.x+ri(-14,14),y:o.y-24,vx:(rnd()-.5)*.8,vy:-1.2-rnd(),l:44,m:44,c:PAL.gold,s:2.5,g:-.01});}}
 function drawNpc(n){shadow(n.x,n.y+2,18);blit(NPCS,n.t+(Math.floor(tickN/18)%3),n.x-28,n.y-56,56,58,n.t==='pugovka');}
-function drawBouncer(b){if(b.sq>0)b.sq--;const atlas=getTiles(room.bi),c=cellRect(TIDX.bounce+(b.sq>0?1:0));
+function drawBouncer(b){if(!room)return;if(b.sq>0)b.sq--;
+ const atlas=getTiles(room.bi),c=cellRect(TIDX.bounce+(b.sq>0?1:0));
  ctx.drawImage(atlas,c.sx,c.sy,TS,TS,b.x,b.y,TILE,TILE);}
-function drawGate(g){const atlas=getTiles(room.bi),c=cellRect(TIDX.gate);
+function drawGate(g){if(!room)return;const atlas=getTiles(room.bi),c=cellRect(TIDX.gate);
  ctx.save();ctx.globalAlpha=.75+Math.sin(tickN*.08+g.y)*.2;
  ctx.drawImage(atlas,c.sx,c.sy,TS,TS,g.x,g.y,TILE,TILE);ctx.restore();}
 function ctext(s,x,y,size,col,align,weight){ctx.font=(weight||700)+' '+size+'px Comfortaa, Nunito, sans-serif';
  ctx.textAlign=align||'left';ctx.textBaseline='alphabetic';
  ctx.fillStyle='rgba(8,16,13,.75)';ctx.fillText(s,x+2,y+2);ctx.fillStyle=col;ctx.fillText(s,x,y);}
-function drawMini(){const cw=17,ch=13,ox=VW-140,oy=104;
+function drawMini(){if(!world||!room)return;
+ const cw=17,ch=13,ox=VW-140,oy=104;
  ctx.save();ctx.globalAlpha=.9;
  for(let i=0;i<world.list.length;i++){const r=world.list[i];if(!r.seen&&!r.visited)continue;
   const bx=ox+r.gx*cw,by=oy+r.gy*ch;if(bx<2||bx>VW-18||by<2||by>VH-14)continue;
@@ -130,7 +127,7 @@ function drawMini(){const cw=17,ch=13,ox=VW-140,oy=104;
   else if(r.kind==='boss'){ctx.fillStyle=PAL.danger;ell(ctx,bx+7,by+5,3,3);ctx.fill();}
   else if(r.kind!=='combat'){ctx.fillStyle=PAL.gold;ell(ctx,bx+7,by+5,2.4,2.4);ctx.fill();}}
  ctx.restore();}
-function drawHUD(){const p=player;
+function drawHUD(){if(!player||!room||!run)return;const p=player;
  ctx.save();
  const hg=ctx.createLinearGradient(0,0,0,96);hg.addColorStop(0,'rgba(9,20,17,.55)');hg.addColorStop(1,'rgba(9,20,17,0)');
  ctx.fillStyle=hg;ctx.fillRect(0,0,VW,96);
@@ -174,7 +171,7 @@ function drawHUD(){const p=player;
   ctx.strokeStyle=PAL.gold;ctx.lineWidth=1.6;rr(ctx,sx-w/2,sy-18,w,26,13);ctx.stroke();
   ctext('↑ '+lbl,sx,sy,13,PAL.gold,'center');}
  ctx.restore();}
-function drawMapScreen(){
+function drawMapScreen(){if(!world||!room){drawBG();return;}
  ctx.fillStyle=vgrad(ctx,0,0,VH,'#0d1a18','#16302a');ctx.fillRect(0,0,VW,VH);
  ctext('КАРТА ЛЕСА',VW/2,52,30,PAL.cream,'center');
  ctext('ГЛУБИНА '+run.depth+'   ·   СПОРЫ '+run.spores+'   ·   '+room.name,VW/2,78,14,PAL.leaf,'center');
@@ -184,7 +181,7 @@ function drawMapScreen(){
  const cw=Math.min(76,(VW-80)/Math.max(1,spanX)),chh=Math.min(54,(VH-170)/Math.max(1,spanY));
  const ox=Math.round(VW/2-spanX*cw/2),oy=Math.round(VH/2-spanY*chh/2)+16;
  world.list.forEach(function(r){if(!r.seen&&!r.visited)return;const x=ox+(r.gx-mnx)*cw,y=oy+(r.gy-mny)*chh;
-  for(const d in r.exits){const n=world.cells[r.exits[d]];if(!n.seen&&!n.visited)continue;
+  for(const d in r.exits){const n=world.cells[r.exits[d]];if(!n||(!n.seen&&!n.visited))continue;
    const nx=ox+(n.gx-mnx)*cw,ny=oy+(n.gy-mny)*chh;ctx.strokeStyle='rgba(121,242,180,.35)';ctx.lineWidth=4;
    ctx.beginPath();ctx.moveTo(x+cw*.41,y+chh*.37);ctx.lineTo(nx+cw*.41,ny+chh*.37);ctx.stroke();}});
  world.list.forEach(function(r){if(!r.seen&&!r.visited)return;
@@ -203,30 +200,27 @@ function drawBanner(){const w=Math.min(560,VW-60),h=140,x=VW/2-w/2,y=VH/2-h/2;
  ctx.fillStyle=vgrad(ctx,x,y,h,'#1a2e23','#0f1f19');rr(ctx,x,y,w,h,18);ctx.fill();
  ctx.strokeStyle=PAL.gold;ctx.lineWidth=3;rr(ctx,x,y,w,h,18);ctx.stroke();
  ctx.drawImage(icon(banner.icon),x+24,y+h/2-32,64,64);
- ctext(banner.title,x+108,y+58,Math.min(22,(w-130)/banner.title.length*1.7),PAL.cream,'left');
+ ctext(banner.title,x+108,y+58,Math.min(22,(w-130)/Math.max(8,banner.title.length)*1.7),PAL.cream,'left');
  ctext(banner.sub,x+108,y+88,14,PAL.leaf,'left');
  if(Math.floor(tickN/14)%2===0)ctext('ПРЫЖОК — ПРОДОЛЖИТЬ',VW/2,y+h-16,12,PAL.cream3,'center');}
 function updatePadFade(){
  const stick=$('stick'),acts=$('acts');if(!stick||!acts)return;
  let op=1;
- if(mode==='play'&&!overlay&&!dialogue&&!banner&&player){
+ if(mode==='play'&&!overlay&&!dialogue&&!banner&&player&&room){
   const fx=window.innerWidth/VW,fy=window.innerHeight/VH;
   const px=(player.x+player.w/2-cam.x)*fx,py=(player.y+player.h/2-cam.y)*fy;
   const a=stick.getBoundingClientRect(),b=acts.getBoundingClientRect();
   const d1=dist(px,py,a.left+a.width/2,a.top+a.height/2);
   const d2=dist(px,py,b.left+b.width/2,b.top+b.height/2);
-  const r1=a.width*.85,r2=Math.max(b.width,b.height)*.72;
+  const r1=Math.max(20,a.width*.85),r2=Math.max(20,Math.max(b.width,b.height)*.72);
   op=Math.min(clamp((d1-r1*.45)/(r1*.75),0,1),clamp((d2-r2*.45)/(r2*.75),0,1));
   op=.14+op*.86;}
  stick.style.opacity=op.toFixed(3);acts.style.opacity=op.toFixed(3);}
-function render(){
- const k=RQ*DPR;
- ctx.setTransform(k,0,0,k,0,0);ctx.imageSmoothingEnabled=true;
- if(overlay==='map'&&mode==='play'){drawMapScreen();updatePadFade();return;}
- drawBG();
+function drawWorld(){
  const sx=shake>.3?(rnd()-.5)*shake*2:0,sy=shake>.3?(rnd()-.5)*shake*2:0;
  ctx.save();ctx.translate(-Math.round(cam.x)+sx,-Math.round(cam.y)+sy);
  drawOOB();
+ if(!room.canvas&&typeof renderRoomCanvas==='function')renderRoomCanvas(room);
  if(room.canvas)ctx.drawImage(room.canvas,0,0);
  for(let i=0;i<room.bouncers.length;i++)drawBouncer(room.bouncers[i]);
  for(let i=0;i<room.gates.length;i++)drawGate(room.gates[i]);
@@ -264,19 +258,34 @@ function render(){
    ctx.beginPath();ctx.arc(p.x,p.y,r,0,TAU);ctx.stroke();ctx.restore();continue;}
   ctx.globalAlpha=clamp(p.l/p.m*1.3,0,1);ctx.fillStyle=p.c;
   ctx.fillRect(p.x,p.y,p.s,p.s);ctx.globalAlpha=1;}
- ctx.restore();
- const pc=BIOMES[room?room.bi:1].pollen;
- ctx.save();ctx.globalCompositeOperation='lighter';
- for(let i=0;i<amb.length;i++){const a=amb[i];ctx.globalAlpha=.25+(i%5)*.12;
-  ctx.fillStyle=i%9===0?PAL.cream:pc;ell(ctx,a.x,a.y,a.sz*.6,a.sz*.6);ctx.fill();}
- ctx.restore();ctx.globalAlpha=1;
- drawFG();
- if(flash>0){ctx.fillStyle='rgba(255,240,220,'+(flash/16)+')';ctx.fillRect(0,0,VW,VH);}
- if(mode==='play'&&player&&!dialogue)drawHUD();
- if(banner)drawBanner();
- if(trans>0){const t=trans<=12?trans/12:(24-trans)/12;
-  ctx.fillStyle='rgba(8,18,15,'+clamp(t,0,1)+')';ctx.fillRect(0,0,VW,VH);}
- if(mode==='title'){const tg=ctx.createLinearGradient(0,0,VW*.6,0);
-  tg.addColorStop(0,'rgba(8,18,15,.72)');tg.addColorStop(1,'rgba(8,18,15,0)');
-  ctx.fillStyle=tg;ctx.fillRect(0,0,VW,VH);}
+ ctx.restore();}
+function render(){
+ const k=RQ*DPR;
+ ctx.setTransform(k,0,0,k,0,0);ctx.imageSmoothingEnabled=true;
+ try{
+  if(overlay==='map'&&mode==='play'){drawMapScreen();updatePadFade();return;}
+  drawBG();
+  if(room)drawWorld();
+  const pc=BIOMES[room?room.bi:1].pollen;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  for(let i=0;i<amb.length;i++){const a=amb[i];ctx.globalAlpha=.25+(i%5)*.12;
+   ctx.fillStyle=i%9===0?PAL.cream:pc;ell(ctx,a.x,a.y,a.sz*.6,a.sz*.6);ctx.fill();}
+  ctx.restore();ctx.globalAlpha=1;
+  drawFG();
+  if(flash>0){ctx.fillStyle='rgba(255,240,220,'+(flash/16)+')';ctx.fillRect(0,0,VW,VH);}
+  if(mode==='play'&&player&&room&&!dialogue)drawHUD();
+  if(banner)drawBanner();
+  if(trans>0){const t=trans<=12?trans/12:(24-trans)/12;
+   ctx.fillStyle='rgba(8,18,15,'+clamp(t,0,1)+')';ctx.fillRect(0,0,VW,VH);}
+  if(mode==='title'){const tg=ctx.createLinearGradient(0,0,VW*.6,0);
+   tg.addColorStop(0,'rgba(8,18,15,.72)');tg.addColorStop(1,'rgba(8,18,15,0)');
+   ctx.fillStyle=tg;ctx.fillRect(0,0,VW,VH);}
+ }catch(e){
+  renderErr=(e&&e.message)?e.message:String(e);
+  ctx.setTransform(k,0,0,k,0,0);
+  ctx.fillStyle='#0d1a18';ctx.fillRect(0,0,VW,VH);
+  ctext('ЛЕС НЕ ПРОРИСОВАЛСЯ',VW/2,VH/2-16,22,PAL.gold,'center');
+  ctext(renderErr.slice(0,90),VW/2,VH/2+14,14,PAL.cream2,'center');
+  ctext('Покажи этот текст — и место поломки будет видно сразу.',VW/2,VH/2+42,12,PAL.leaf,'center');
+ }
  updatePadFade();}
