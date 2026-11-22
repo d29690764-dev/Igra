@@ -1,4 +1,4 @@
-// www/js/ui.js — цикл с интерполяцией кадров, меню, кодекс, диалоги, клятвы, журнал, запуск
+// www/js/ui.js — цикл с интерполяцией, ленивая выпечка фонов, меню без forced layout, стоп-кадр
 'use strict';
 const LORE=[
 {id:'l1',t:'О ЗОНТИКАХ',x:'Мухоморы уверены, что шляпка — это зонтик. Дождь они не видели ни разу, но зонтики у всех.'},
@@ -139,7 +139,7 @@ function advDialogue(){if(!dialogue)return;const n=resolveNode(dialogue.node);if
  if(n.choices)return;
  if(n.end||!n.next){closeDialogue();return;}
  gotoNode(n.next);}
-function closeDialogue(){dialogue=null;$('dlg').classList.remove('on');persist();}
+function closeDialogue(){dialogue=null;$('dlg').classList.remove('on');FREEZE.ok=false;persist();}
 function failTrade(msg){$('dlgText').textContent=msg;$('dlgChoices').innerHTML='';
  $('dlgHint').textContent='↑ / тап — закончить';dialogue.node=dialogue.npc+'_bye';dlgShown=999;SFX.lock();}
 function doTrade(kind){
@@ -208,7 +208,6 @@ function drawExtraNpc(g,t,ph){
   g.fillStyle=PAL.danger;ell(g,cx-8,by-35+b,2.4,1.6);g.fill();ell(g,cx+8,by-35+b,2.4,1.6);g.fill();
   g.strokeStyle=PAL.gold;g.lineWidth=2;g.beginPath();g.moveTo(cx+12,by-20);g.lineTo(cx+22,by-12);g.stroke();
   g.fillStyle=PAL.gold;ell(g,cx+23,by-11,2.6,2.6);g.fill();}}
-let charmFrom='pause';
 function atBench(){return mode==='play'&&room&&(room.kind==='hub'||room.kind==='fire');}
 function buildCharms(){
  if(!run){$('charmList').innerHTML='<div class="empty">Клятвы надеваются в забеге. Начни его — и грибница откроет узлы.</div>';
@@ -302,22 +301,26 @@ function loop(now){
  let dt=(now-last)/1000;last=now;
  if(dt>.25)dt=.25;
  acc+=dt;let n=0;
- while(acc>=STEP&&n<6){tick();acc-=STEP;n++;}
+ while(acc>=STEP&&n<5){tick();acc-=STEP;n++;}
  if(acc>STEP)acc=STEP;
  IALPHA=clamp(acc/STEP,0,1);
  render();}
 const OVS={title:'ovTitle',pause:'ovPause',cfg:'ovCfg',myc:'ovMyc',codex:'ovCodex',relic:'ovRelic',
  dead:'ovDead',win:'ovWin',map:'ovMap',charm:'ovCharm',quest:'ovQuest'};
+let layoutQ=false;
+function queueLayout(){if(layoutQ)return;layoutQ=true;
+ requestAnimationFrame(function(){layoutQ=false;stickLayout();padGeomRefresh();});}
 function show(name){for(const k in OVS)$(OVS[k]).classList.toggle('on',k===name);
  overlay=name||null;document.body.classList.toggle('play',mode==='play');
  $('btnPause').style.display=mode==='play'?'flex':'none';
- if(!mode||overlay)stickRelease();
- stickLayout();padGeomRefresh();}
+ if(overlay)stickRelease();
+ FREEZE.ok=false;queueLayout();}
 function togglePause(){if(mode!=='play')return;
  if(dialogue){closeDialogue();return;}
  if(overlay==='pause')show(null);
  else if(!overlay){SFX.ui();ensureRun();
-  $('pauseInfo').textContent='СПОРЫ: '+run.spores+'   УЗЛЫ: '+usedNotches()+'/'+run.notches+'   КЛЯТВ: '+run.owned.length+'   '+DIFF[save.cfg.diff].n;
+  $('pauseInfo').textContent='СПОРЫ: '+run.spores+'   УЗЛЫ: '+usedNotches()+'/'+run.notches+
+   '   КЛЯТВ: '+run.owned.length+'   '+DIFF[save.cfg.diff].n+'   ·   FPS ~'+PERF.fps;
   show('pause');}
  else if(overlay==='map'||overlay==='cfg'||overlay==='charm'||overlay==='quest')show('pause');}
 function toggleMap(){if(mode!=='play'||dialogue)return;if(overlay==='map')show(null);
@@ -350,13 +353,15 @@ function buildCfg(){const sd=$('segDiff');sd.innerHTML='';
  const sq=$('segQual');sq.innerHTML='';
  QUALS.forEach(function(q){const b=document.createElement('button');b.textContent=q.n;
   b.className=Math.abs(save.cfg.qual-q.v)<.05?'sel':'';
-  b.addEventListener('click',function(){save.cfg.qual=q.v;persist();setQuality(q.v);SFX.ui();buildCfg();});sq.appendChild(b);});
+  b.addEventListener('click',function(){save.cfg.qual=q.v;persist();
+   PERF.res=1;PERF.level=0;PERF.slow=0;PERF.fast=0;PERF.avg=16.7;
+   setQuality(q.v);SFX.ui();buildCfg();});sq.appendChild(b);});
  const st=$('segToggles');st.innerHTML='';
  [['sound','ЗВУК'],['vibe','ВИБРО'],['touch','СЕНСОР'],['shake','ТРЯСКА']].forEach(function(t){
   const b=document.createElement('button');b.textContent=t[1]+(save.cfg[t[0]]?' ВКЛ':' ВЫКЛ');
   b.className=save.cfg[t[0]]?'sel':'';
   b.addEventListener('click',function(){save.cfg[t[0]]=save.cfg[t[0]]?0:1;persist();SFX.ui();syncSound();buildCfg();
-   $('pad').classList.toggle('touch',!!save.cfg.touch);stickLayout();padGeomRefresh();});st.appendChild(b);});}
+   $('pad').classList.toggle('touch',!!save.cfg.touch);queueLayout();});st.appendChild(b);});}
 function buildMyc(){$('mycBal').textContent='МИЦЕЛИЙ: '+save.myc;const box=$('upList');box.innerHTML='';
  UPG.forEach(function(u){const lv=save.up[u.id],cost=u.cost(lv),maxed=lv>=u.max;
   const row=document.createElement('div');row.className='up';
@@ -421,7 +426,7 @@ function buildCodex(){
  else{let h='';LORE.forEach(function(l){const got=save.lore.indexOf(l.id)>=0;
    h+='<div class="lore'+(got?'':' locked')+'"><b>'+l.t+'</b><br>'+(got?l.x:'Запись ещё не найдена в лесу.')+'</div>';});
   body.innerHTML=h;}}
-function resize(){applyViewport();stickLayout();padGeomRefresh();
+function resize(){applyViewport();queueLayout();
  const w=window.innerWidth,h=window.innerHeight;
  document.body.classList.toggle('rot',h>w*1.15&&w<860);}
 let rsT=0;
@@ -429,7 +434,7 @@ function queueResize(){clearTimeout(rsT);rsT=setTimeout(resize,90);}
 function on(id,fn){const el=$(id);if(!el)return;
  el.addEventListener('click',function(e){e.preventDefault();aInit();aResume();SFX.ui();fn();});}
 on('bPlay',function(){startRun();});
-on('bQuestTitle',function(){buildQuests();charmFrom='title';show('quest');});
+on('bQuestTitle',function(){buildQuests();show('quest');});
 on('bMyc',function(){buildMyc();show('myc');});
 on('bCodex',function(){buildCodex();show('codex');});
 on('bCfg',function(){buildCfg();cfgFrom='title';show('cfg');});
@@ -454,7 +459,7 @@ on('bWinMenu',function(){save.depth++;persist();buildTitle();titleInfo();show('t
 on('bWipe',function(){if(window.confirm('Стереть весь прогресс грибницы? Клятвы и журнал тоже исчезнут.')){
  try{localStorage.removeItem(SKEY);localStorage.removeItem(OLDKEY);}catch(e){}
  save=load();persist();buildCfg();buildMyc();titleInfo();syncSound();
- $('pad').classList.toggle('touch',!!save.cfg.touch);stickLayout();}});
+ $('pad').classList.toggle('touch',!!save.cfg.touch);queueLayout();}});
 $('btnSound').addEventListener('click',function(e){e.preventDefault();aInit();aResume();
  save.cfg.sound=save.cfg.sound?0:1;persist();syncSound();buildCfg();});
 $('btnPause').addEventListener('click',function(e){e.preventDefault();aInit();aResume();togglePause();});
@@ -465,11 +470,14 @@ document.addEventListener('contextmenu',function(e){e.preventDefault();});
 document.addEventListener('pointerdown',function(){aInit();aResume();},{passive:true});
 document.addEventListener('touchmove',function(e){if(e.touches.length>1)e.preventDefault();},{passive:false});
 document.addEventListener('visibilitychange',function(){
- if(document.hidden){last=0;acc=0;stickRelease();if(mode==='play'&&!overlay&&!dialogue)show('pause');}});
+ if(document.hidden){last=0;acc=0;PERF.last=0;stickRelease();
+  if(mode==='play'&&!overlay&&!dialogue)show('pause');}});
 setQuality(save.cfg.qual||1);
-bakeAllArt();bakeSprites();bakeExtraNpcs();qstate();stickInit();
+for(let i=0;i<3;i++)getTiles(i);
+getBG(1);
+bakeSprites();bakeExtraNpcs();qstate();stickInit();
 (function(){const g=$('crest').getContext('2d');g.clearRect(0,0,128,128);g.drawImage(icon('cap'),0,0,128,128);})();
 resize();buildTitle();buildCfg();buildMyc();titleInfo();syncSound();
 $('pad').classList.toggle('touch',!!save.cfg.touch);
-show('title');stickLayout();padGeomRefresh();
+show('title');queueLayout();
 requestAnimationFrame(loop);
