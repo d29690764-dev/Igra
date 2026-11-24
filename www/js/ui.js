@@ -1,4 +1,5 @@
-// www/js/ui.js — цикл, меню, кодекс, диалоги, клятвы, журнал (включая клятву на Ворчуна), статистика
+// www/js/ui.js — цикл запускается первым, каждый шаг загрузки изолирован,
+// меню, кодекс, диалоги, клятвы, журнал, статистика.
 'use strict';
 const LORE=[
 {id:'l1',t:'О ЗОНТИКАХ',x:'Мухоморы уверены, что шляпка — это зонтик. Дождь они не видели ни разу, но зонтики у всех.'},
@@ -46,10 +47,9 @@ function acceptQuest(q){qget(q.id).s='on';
  if(q.type==='lore')qget(q.id).p=Math.min(q.goal,save.lore.length);
  if(q.type==='equip'&&run)qget(q.id).p=Math.min(q.goal,run.relics.length);
  if(q.type==='spores'&&run)qget(q.id).p=Math.min(q.goal,run.spores);
- if(q.type==='stump')qget(q.id).p=Math.min(q.goal,save.met.stumpsDone|0);
+ if(q.type==='stump')qget(q.id).p=Math.min(q.goal,save.met.stumps|0);
  persist();SFX.page();toast('КЛЯТВА ПРИНЯТА: '+q.n);}
 function payQuest(q){const e=qget(q.id);e.s='done';
- if(q.type==='stump')save.met.stumpsDone=(save.met.stumps|0);
  if(q.rw.myc)save.myc+=q.rw.myc;
  if(q.rw.notch){save.met.notchBonus=(save.met.notchBonus|0)+q.rw.notch;if(run)run.notches+=q.rw.notch;}
  if(q.rw.spores&&run)run.spores+=q.rw.spores;
@@ -129,8 +129,8 @@ function renderDialogue(){
  $('dlg').classList.add('on');$('dlgName').textContent=n.who;
  const fc=$('dlgFace').getContext('2d');fc.clearRect(0,0,112,112);
  fc.fillStyle='#16302a';fc.fillRect(0,0,112,112);
- const f=NPCS.map[n.face+'0'];
- if(f)fc.drawImage(NPCS.c,f.sx,f.sy,NPCS.fw*ART,NPCS.fh*ART,4,4,104,108);
+ if(NPCS){const f=NPCS.map[n.face+'0'];
+  if(f)fc.drawImage(NPCS.c,f.sx,f.sy,NPCS.fw*ART,NPCS.fh*ART,4,4,104,108);}
  $('dlgText').textContent=n.text.slice(0,dlgShown);
  const ch=$('dlgChoices');ch.innerHTML='';
  if(dlgShown>=n.text.length){
@@ -146,7 +146,7 @@ function advDialogue(){if(!dialogue)return;const n=resolveNode(dialogue.node);if
  if(n.choices)return;
  if(n.end||!n.next){closeDialogue();return;}
  gotoNode(n.next);}
-function closeDialogue(){dialogue=null;$('dlg').classList.remove('on');FREEZE.ok=false;persist();}
+function closeDialogue(){dialogue=null;$('dlg').classList.remove('on');persist();}
 function failTrade(msg){$('dlgText').textContent=msg;$('dlgChoices').innerHTML='';
  $('dlgHint').textContent='↑ / тап — закончить';dialogue.node=dialogue.npc+'_bye';dlgShown=999;SFX.lock();}
 function doTrade(kind){
@@ -320,20 +320,28 @@ function loop(now){
  let dt=(now-last)/1000;last=now;
  if(dt>.25)dt=.25;
  acc+=dt;let n=0;
- while(acc>=STEP&&n<5){tick();acc-=STEP;n++;}
+ try{while(acc>=STEP&&n<5){tick();acc-=STEP;n++;}}catch(e){acc=0;if(typeof note==='function')note(e);}
  if(acc>STEP)acc=STEP;
  IALPHA=clamp(acc/STEP,0,1);
- render();}
+ try{render();}catch(e){
+  if(typeof note==='function')note(e);
+  const k=cv.width/VW||1;ctx.setTransform(k,0,0,k,0,0);
+  ctx.fillStyle='#0d1a18';ctx.fillRect(0,0,VW,VH);
+  ctx.font='700 20px Comfortaa, Nunito, sans-serif';ctx.textAlign='center';
+  ctx.fillStyle='#f5c455';ctx.fillText('ЛЕС СПОТЫКНУЛСЯ',VW/2,VH/2-10);
+  ctx.font='700 13px Nunito, sans-serif';ctx.fillStyle='#e8dfc6';
+  ctx.fillText(String((e&&e.message)||e).slice(0,80),VW/2,VH/2+16);}
+}
 const OVS={title:'ovTitle',pause:'ovPause',cfg:'ovCfg',myc:'ovMyc',codex:'ovCodex',relic:'ovRelic',
  dead:'ovDead',win:'ovWin',map:'ovMap',charm:'ovCharm',quest:'ovQuest'};
 let layoutQ=false;
 function queueLayout(){if(layoutQ)return;layoutQ=true;
  requestAnimationFrame(function(){layoutQ=false;stickLayout();padGeomRefresh();});}
-function show(name){for(const k in OVS)$(OVS[k]).classList.toggle('on',k===name);
+function show(name){for(const k in OVS){const el=$(OVS[k]);if(el)el.classList.toggle('on',k===name);}
  overlay=name||null;document.body.classList.toggle('play',mode==='play');
- $('btnPause').style.display=mode==='play'?'flex':'none';
+ const bp=$('btnPause');if(bp)bp.style.display=mode==='play'?'flex':'none';
  if(overlay)stickRelease();
- FREEZE.ok=false;queueLayout();}
+ queueLayout();}
 function togglePause(){if(mode!=='play')return;
  if(dialogue){closeDialogue();return;}
  if(overlay==='pause')show(null);
@@ -363,7 +371,7 @@ function titleInfo(){const st=qstate();let act=0,done=0;
  '<br>СЛОЖНОСТЬ: '+DIFF[save.cfg.diff].n+
  (questReadyCount()?'<br><span class="tg">ЕСТЬ ГОТОВЫЕ КЛЯТВЫ — СДАЙ ИХ ГРИБАМ.</span>':'');}
 function syncSound(){A.on=!!save.cfg.sound;if(A.master)A.master.gain.value=A.on?.5:0;
- const b=$('btnSound');b.classList.toggle('off',!A.on);b.innerHTML=A.on?'&#9834;':'&#10005;';
+ const b=$('btnSound');if(!b)return;b.classList.toggle('off',!A.on);b.innerHTML=A.on?'&#9834;':'&#10005;';
  b.title=A.on?'Звук включён — нажми, чтобы заглушить всё':'Звук выключен — нажми, чтобы вернуть';}
 function buildCfg(){const sd=$('segDiff');sd.innerHTML='';
  DIFF.forEach(function(d,i){const b=document.createElement('button');b.textContent=d.n;
@@ -455,7 +463,8 @@ function resize(){applyViewport();queueLayout();
 let rsT=0;
 function queueResize(){clearTimeout(rsT);rsT=setTimeout(resize,90);}
 function on(id,fn){const el=$(id);if(!el)return;
- el.addEventListener('click',function(e){e.preventDefault();aInit();aResume();SFX.ui();fn();});}
+ el.addEventListener('click',function(e){e.preventDefault();aInit();aResume();SFX.ui();
+  try{fn();}catch(err){if(typeof note==='function')note(err);}});}
 on('bPlay',function(){startRun();});
 on('bQuestTitle',function(){buildQuests();show('quest');});
 on('bMyc',function(){buildMyc();show('myc');});
@@ -495,12 +504,21 @@ document.addEventListener('touchmove',function(e){if(e.touches.length>1)e.preven
 document.addEventListener('visibilitychange',function(){
  if(document.hidden){last=0;acc=0;PERF.last=0;stickRelease();
   if(mode==='play'&&!overlay&&!dialogue)show('pause');}});
-setQuality(save.cfg.qual||1);
-for(let i=0;i<3;i++)getTiles(i);
-getBG(1);
-bakeSprites();bakeExtraNpcs();qstate();stickInit();
-(function(){const g=$('crest').getContext('2d');g.clearRect(0,0,128,128);g.drawImage(icon('cap'),0,0,128,128);})();
-resize();buildTitle();buildCfg();buildMyc();titleInfo();syncSound();
-$('pad').classList.toggle('touch',!!save.cfg.touch);
-show('title');queueLayout();
+function bootStep(fn){try{fn();}catch(e){if(typeof note==='function')note(e);}}
 requestAnimationFrame(loop);
+bootStep(function(){setQuality(save.cfg.qual||1);});
+bootStep(function(){for(let i=0;i<3;i++)getTiles(i);});
+bootStep(function(){getBG(1);});
+bootStep(bakeSprites);
+bootStep(bakeExtraNpcs);
+bootStep(qstate);
+bootStep(stickInit);
+bootStep(function(){const g=$('crest').getContext('2d');g.clearRect(0,0,128,128);g.drawImage(icon('cap'),0,0,128,128);});
+bootStep(resize);
+bootStep(buildTitle);
+bootStep(buildCfg);
+bootStep(buildMyc);
+bootStep(titleInfo);
+bootStep(syncSound);
+bootStep(function(){$('pad').classList.toggle('touch',!!save.cfg.touch);});
+bootStep(function(){show('title');queueLayout();});
