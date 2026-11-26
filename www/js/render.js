@@ -1,5 +1,5 @@
-// www/js/render.js — чанковый террейн, 2 слоя фона, барьеры запертых дверей,
-// полоса мини-босса, пого-цепочка, пульс опасности, изоляция слоёв, предзапечённые фоны.
+// www/js/render.js — чанковый террейн, 2 слоя фона, передний план привязан к земле (не к экрану),
+// барьеры запертых дверей, полоса мини-босса, пого-цепочка, пульс опасности, изоляция слоёв.
 'use strict';
 let renderErr='',IALPHA=1;
 const PERF={avg:16.7,last:0,level:0,res:1,slow:0,fast:0,fps:60,cool:0};
@@ -9,6 +9,7 @@ const GLOWC={},OOBP={},FONTS={};
 let RAY=null,RAYH=0,VIG=null,VIGK='',HUDG=null,HUDGW=0,DANGER=null,DANGERK='';
 const GLOWS=[];
 const EVT={bi:-1,chain:0,stump:{},mini:{},hp:99};
+const FOREFREE=[false,false,false];
 function num(v,d){return (typeof v==='number'&&isFinite(v))?v:d;}
 function note(e){if(!renderErr)renderErr=((e&&e.message)?e.message:String(e)).slice(0,110);}
 function safe(fn){try{fn();}catch(e){note(e);}}
@@ -285,12 +286,69 @@ function drawLockBars(){
   ctx.strokeStyle=PAL.cream;ctx.lineWidth=2;
   ctx.strokeRect(b[0]+2,b[1]+2,b[2]-4,b[3]-4);}
  ctx.restore();}
-function drawFG(){const bi=room?room.bi:1,B=getBG(bi),cx=camIX(),cy=camIY();
- const W=B.W;let x=-((cx*1.22)%W);if(x>0)x-=W;
- const oy=VH-150-cy*.10;
- ctx.globalAlpha=.92;
- for(let xx=x;xx<VW;xx+=W)ctx.drawImage(B.fore,0,120,W,140,Math.round(xx),Math.round(oy),W,140);
+/* ---- передний план: трава растёт из земли, а не висит полосой на экране ---- */
+function drawForeTufts(){
+ if(!room||!room.surf||!room.grid)return;
+ const p=BIOMES[room.bi],grid=room.grid,surf=room.surf;
+ const cx=camIX(),cy=camIY();
+ const t0=Math.max(1,Math.floor(cx/TILE)-1);
+ const t1=Math.min(RW-2,Math.ceil((cx+VW)/TILE)+1);
+ if(t1<t0)return;
+ const blocked={};
+ for(let i=0;i<room.npcs.length;i++){
+  const tx=Math.floor(room.npcs[i].x/TILE);
+  blocked[tx-1]=1;blocked[tx]=1;blocked[tx+1]=1;}
+ for(let i=0;i<room.props.length;i++){
+  const o=room.props[i];
+  if(o.t==='cache')continue;
+  const tx=Math.floor(o.x/TILE);
+  blocked[tx-1]=1;blocked[tx]=1;blocked[tx+1]=1;}
+ if(boss){const tx=Math.floor((boss.x+boss.w/2)/TILE);
+  for(let d=-2;d<=2;d++)blocked[tx+d]=1;}
+ ctx.save();
+ ctx.lineCap='round';
+ for(let tx=t0;tx<=t1;tx++){
+  if(blocked[tx])continue;
+  const h=hash2(tx*13+(room.seed%77),7);
+  if(h%3!==0)continue;
+  const sy=surf[tx];
+  if(sy<2||sy>=RH)continue;
+  if(grid[sy][tx]!=='#')continue;
+  if(grid[sy-1][tx]!=='.')continue;
+  const by=sy*TILE+3;
+  if(by<cy-40||by>cy+VH+50)continue;
+  const bx=tx*TILE+16+((h>>4)%13)-6;
+  const n=3+((h>>6)%3);
+  const L=16+((h>>8)%13);
+  const phase=tickN*.021+tx*.73;
+  ctx.globalAlpha=.86;
+  for(let i=0;i<n;i++){
+   const a=-Math.PI/2+(i-(n-1)/2)*.44+(((h>>10)%7)-3)*.035;
+   const sway=Math.sin(phase+i*.6)*.075;
+   const ang=a+sway;
+   const ex=bx+Math.cos(ang)*L,ey=by+Math.sin(ang)*L;
+   ctx.strokeStyle=p.fore;ctx.lineWidth=3.6;
+   ctx.beginPath();ctx.moveTo(bx,by);
+   ctx.quadraticCurveTo(bx+Math.cos(ang)*L*.45,by+Math.sin(ang)*L*.62,ex,ey);ctx.stroke();
+   ctx.globalAlpha=.26;ctx.strokeStyle=p.grass3;ctx.lineWidth=1.1;
+   ctx.beginPath();ctx.moveTo(bx+Math.cos(ang)*L*.55,by+Math.sin(ang)*L*.6);
+   ctx.lineTo(ex,ey);ctx.stroke();
+   ctx.globalAlpha=.86;}
+  if(h%7===0){
+   const mx=bx+(((h>>12)%9)-4),my=by-L*.55;
+   ctx.globalAlpha=.9;
+   ctx.fillStyle=PAL.cream2;ctx.fillRect(mx-1.3,my,2.6,L*.55);
+   ctx.fillStyle=p.accent;ell(ctx,mx,my,4.6,3.1);ctx.fill();
+   ctx.strokeStyle=PAL.ink;ctx.lineWidth=1.1;ell(ctx,mx,my,4.6,3.1);ctx.stroke();}
+ }
  ctx.globalAlpha=1;
+ ctx.restore();}
+function drawFG(){
+ const bi=room?room.bi:1;
+ if(!FOREFREE[bi]){
+  FOREFREE[bi]=true;
+  try{const B=getBG(bi);if(B&&B.fore){B.fore=null;}}catch(e){}
+ }
  ctx.drawImage(vigCanvas(bi),0,0,VW,VH);}
 function drawShadows(list){
  if(!list.length)return;
@@ -570,6 +628,7 @@ function drawWorld(k){
    if(p.c!==lastC){ctx.fillStyle=p.c;lastC=p.c;}
    ctx.globalAlpha=clamp(p.l/p.m*1.3,0,1);ctx.fillRect(ix(p),iy(p),p.s,p.s);}
   ctx.globalAlpha=1;});
+ safe(drawForeTufts);
  flushGlows();
  ctx.setTransform(k,0,0,k,0,0);}
 function drawDiag(){
