@@ -1,5 +1,5 @@
-// www/js/render.js — рендер без глобальных патчей: изоляция слоёв, чанковый террейн,
-// полоса мини-босса, пого-цепочка, пульс опасности, маленькая неблокирующая диагностика.
+// www/js/render.js — чанковый террейн, 2 слоя фона, барьеры запертых дверей,
+// полоса мини-босса, пого-цепочка, пульс опасности, изоляция слоёв, предзапечённые фоны.
 'use strict';
 let renderErr='',IALPHA=1;
 const PERF={avg:16.7,last:0,level:0,res:1,slow:0,fast:0,fps:60,cool:0};
@@ -12,6 +12,7 @@ const EVT={bi:-1,chain:0,stump:{},mini:{},hp:99};
 function num(v,d){return (typeof v==='number'&&isFinite(v))?v:d;}
 function note(e){if(!renderErr)renderErr=((e&&e.message)?e.message:String(e)).slice(0,110);}
 function safe(fn){try{fn();}catch(e){note(e);}}
+try{for(let bi=0;bi<3;bi++)getBG(bi);}catch(e){note(e);}
 function ix(e){return e.px===undefined?e.x:(Math.abs(e.x-e.px)>240?e.x:e.px+(e.x-e.px)*IALPHA);}
 function iy(e){return e.py===undefined?e.y:(Math.abs(e.y-e.py)>240?e.y:e.py+(e.y-e.py)*IALPHA);}
 function camIX(){return num(cam.px===undefined?cam.x:(Math.abs(cam.x-cam.px)>240?cam.x:cam.px+(cam.x-cam.px)*IALPHA),0);}
@@ -263,6 +264,27 @@ function drawOOB(cx,cy){if(!room)return;
   else if(side==='R')ctx.fillRect(x,dy,2.5,dh);
   else if(side==='T')ctx.fillRect(dx,y+h-2.5,dw,2.5);
   else ctx.fillRect(dx,y,dw,2.5);}}
+function drawLockBars(){
+ if(!room||!room.locked)return;
+ const rects=[];
+ if(room.exits.left)rects.push([0,11*TILE,TILE,4*TILE]);
+ if(room.exits.right)rects.push([(RW-1)*TILE,11*TILE,TILE,4*TILE]);
+ if(room.exits.up)rects.push([18*TILE,0,4*TILE,TILE]);
+ if(room.exits.down)rects.push([18*TILE,(RH-1)*TILE,4*TILE,TILE]);
+ if(!rects.length)return;
+ ctx.save();
+ ctx.globalAlpha=.5+Math.sin(tickN*.12)*.16;
+ for(let i=0;i<rects.length;i++){const b=rects[i];
+  ctx.fillStyle='rgba(217,80,63,.22)';ctx.fillRect(b[0],b[1],b[2],b[3]);
+  ctx.strokeStyle=PAL.danger;ctx.lineWidth=3;ctx.lineCap='round';
+  const step=TILE;
+  for(let y=b[1];y<b[1]+b[3];y+=step){
+   for(let x=b[0];x<b[0]+b[2];x+=step){
+    ctx.beginPath();ctx.moveTo(x+5,y+5);ctx.lineTo(x+step-5,y+step-5);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x+step-5,y+5);ctx.lineTo(x+5,y+step-5);ctx.stroke();}}
+  ctx.strokeStyle=PAL.cream;ctx.lineWidth=2;
+  ctx.strokeRect(b[0]+2,b[1]+2,b[2]-4,b[3]-4);}
+ ctx.restore();}
 function drawFG(){const bi=room?room.bi:1,B=getBG(bi),cx=camIX(),cy=camIY();
  const W=B.W;let x=-((cx*1.22)%W);if(x>0)x-=W;
  const oy=VH-150-cy*.10;
@@ -508,6 +530,7 @@ function drawWorld(k){
    else if(d==='up')ctx.fillRect(18*TILE,2,4*TILE,6);
    else ctx.fillRect(18*TILE,RH*TILE-8,4*TILE,6);}
   ctx.restore();
+  drawLockBars();
   for(let i=0;i<room.props.length;i++)drawPropSprite(room.props[i]);
   for(let i=0;i<room.npcs.length;i++)drawNpc(room.npcs[i]);});
  const shs=[];
@@ -562,6 +585,7 @@ function drawDiag(){
 function render(){
  const blocking=(overlay&&overlay!=='map'&&overlay!=='title')||!!dialogue;
  if(blocking){PERF.last=0;safe(updatePadFade);return;}
+ GLOWS.length=0;
  const now=performance.now();
  if(PERF.last){const dt=now-PERF.last;
   if(dt<400){PERF.avg=PERF.avg*.86+dt*.14;PERF.fps=Math.round(1000/Math.max(1,PERF.avg));}
