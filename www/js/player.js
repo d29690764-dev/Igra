@@ -1,24 +1,23 @@
-// www/js/player.js — точная физика: подшаги без туннелирования, скругление углов, цепкие края,
-// плавное лазание по нитям, пул частиц без GC-фризов, походка зависит от скорости.
+// www/js/player.js — дальний серп (82 px), полное перекрытие по высоте, притяжение удара,
+// короткий выпад при атаке, серия из трёх ударов, +1 маска и dłużшая неуязвимость после урона.
 'use strict';
 const GRAV=.84,MAXFALL=14.8,ACC=1.24,FRIC=.55,AIRF=.13,RUN=4.7,JMP=-13.2,DJMP=-11.8,
- WJX=7.2,WJY=-12.6,DASHV=13,DASHT=11,DASHCD=30,SUB=10;
+ WJX=7.2,WJY=-12.6,DASHV=13,DASHT=11,DASHCD=30,SUB=10,REACH=82,HITMAG=7;
 let mode='title',overlay=null,cfgFrom='title',tickN=0,freeze=0,shake=0,flash=0;
 let room=null,player=null,foes=[],projs=[],drops=[],parts=[],boss=null,bossDeadT=0;
 let cam={x:0,y:0},run=null,trans=0,transDir=null,transTo=null,banner=null,toastTxt='',toastT=0,roomNameT=0,UID=1;
 const amb=[];for(let i=0;i<110;i++)amb.push({x:Math.random()*960,y:Math.random()*540,s:.2+Math.random()*.7,ph:Math.random()*99,sz:Math.random()<.25?3:2});
-function makePlayer(x,y){const d=DIFF[save.cfg.diff],mx=d.hp+save.up.hp;
+function makePlayer(x,y){const d=DIFF[save.cfg.diff],mx=d.hp+save.up.hp+1;
  return{x:x,y:y,w:20,h:42,vx:0,vy:0,face:1,ground:false,coyote:0,buf:0,dj:false,dashT:0,dashCd:0,airDash:false,
  wall:0,wallT:0,wallSlide:false,climb:false,climbTx:0,climbGait:0,vineLock:0,drop:0,
- atkT:0,atkCd:0,atkDir:0,hitList:[],inv:0,hurtT:0,hp:mx,max:mx,charge:0,maxCharge:9,
- anim:0,gait:0,skidT:0,landT:0,bounceCd:0,dead:false,trail:[],bounce:0};}
+ atkT:0,atkCd:0,atkDir:0,atkStage:0,atkTotal:9,combo:0,comboT:0,hitList:[],inv:0,hurtT:0,hp:mx,max:mx,
+ charge:0,maxCharge:9,anim:0,gait:0,skidT:0,landT:0,bounceCd:0,dead:false,trail:[],bounce:0};}
 function newRun(){run={spores:0,kills:0,rooms:0,time:0,relics:[],second:true,depth:save.depth,
  has:{dash:save.up.dash>0,djump:save.up.jump>0,burst:false},check:'0,0',seed:SEED};
  player=makePlayer(0,0);boss=null;bossDeadT=0;parts.length=0;projs.length=0;drops.length=0;}
 function hasRelic(id){return !!(run&&run.relics.indexOf(id)>=0);}
 function pDmg(){return 1+save.up.dmg+(hasRelic('sharp')?1:0);}
 function luckMul(){return(1+save.up.luck*.25)*(hasRelic('greed')?1.5:1);}
-/* ---- пул частиц: ноль аллокаций в кадре, удаление swap-pop ---- */
 const PPOOL=[];
 function spawnPart(x,y,vx,vy,l,c,s,gg){
  if(parts.length>300)return null;
@@ -43,7 +42,6 @@ function safeSpawn(sx,sy){const offs=[-48,48,-80,80,-112,112,0];
   if((c==='#'||c==='=')&&tchar(tx,ty-1)==='.'&&tchar(tx,ty-2)==='.')return x;}return sx;}
 function solidTile(tx,ty,e){if(tx<0||ty<0||tx>=RW||ty>=RH)return false;const c=room.grid[ty][tx];
  if(c==='G')return !(e&&e.dashT>0);return c==='#'||c==='X';}
-/* ---- горизонталь: подшаги + прощающие края ---- */
 function moveX(e){
  const n=Math.max(1,Math.ceil(Math.abs(e.vx)/SUB)),sv=e.vx/n;let hit=0;
  for(let s=0;s<n;s++){
@@ -54,7 +52,6 @@ function moveX(e){
   else if(sv<0){const tx=Math.floor(e.x/TILE);
    for(let ty=y0;ty<=y1;ty++)if(solidTile(tx,ty,e)){e.x=(tx+1)*TILE;e.vx=0;hit=-1;s=n;break;}}}
  return hit;}
-/* ---- вертикаль: подшаги, односторонние полки, обход углов головой ---- */
 function moveY(e){
  const n=Math.max(1,Math.ceil(Math.abs(e.vy)/SUB)),sv=e.vy/n;let hit=0;e.bounce=0;
  for(let s=0;s<n;s++){
@@ -87,15 +84,19 @@ function spikeHit(e){
  for(let ty=y0;ty<=y1;ty++)for(let tx=x0;tx<=x1;tx++)if(tchar(tx,ty)==='^')return true;
  return false;}
 function addCharge(n){player.charge=clamp(player.charge+n*(hasRelic('symb')?2:1),0,player.maxCharge);}
-function atkBox(p){const r=Math.round(46*(hasRelic('reach')?1.4:1));
- if(p.atkDir===1)return{x:p.x-14,y:p.y-r,w:p.w+28,h:r+10};
- if(p.atkDir===-1)return{x:p.x-14,y:p.y+p.h-4,w:p.w+28,h:r+4};
- return{x:p.face>0?p.x+p.w-4:p.x-r+4,y:p.y+6,w:r,h:30};}
-function pogo(){const p=player;p.vy=-13;p.dj=false;p.airDash=false;p.dashCd=Math.min(p.dashCd,6);
- p.landT=0;SFX.bounce();dust(p.x+p.w/2,p.y+p.h,5);}
+function atkReach(p){
+ const base=REACH*(hasRelic('reach')?1.4:1);
+ return Math.round(base*(p.atkStage===2?1.25:1));}
+function atkBox(p){
+ const R=atkReach(p);
+ if(p.atkDir===1)return{x:p.x-18,y:p.y-R,w:p.w+36,h:R+14};
+ if(p.atkDir===-1)return{x:p.x-18,y:p.y+p.h-6,w:p.w+36,h:R+8};
+ return{x:p.face>0?p.x+p.w-8:p.x-R+8,y:p.y-4,w:R,h:p.h+8};}
+function pogo(strong){const p=player;p.vy=strong?-15.4:-13;p.dj=false;p.airDash=false;
+ p.dashCd=Math.min(p.dashCd,6);p.landT=0;SFX.bounce();dust(p.x+p.w/2,p.y+p.h,strong?7:5);}
 function heroFrameName(p){
  if(p.hurtT>0)return 'hurt'+(p.hurtT>9?0:1);
- if(p.atkT>0){const i=clamp(Math.floor((9-p.atkT)/2.25),0,3);
+ if(p.atkT>0){const i=clamp(Math.floor((p.atkTotal-p.atkT)/(p.atkTotal/4)),0,3);
   return (p.atkDir===1?'atkU':(p.atkDir===-1?'atkD':'atkS'))+i;}
  if(p.dashT>0)return 'dash'+clamp(Math.floor((DASHT-p.dashT)/4),0,2);
  if(p.climb)return 'climb'+(Math.floor(p.climbGait)%8);
@@ -110,6 +111,7 @@ function updPlayer(){
  if(p.dashCd>0)p.dashCd--;if(p.atkCd>0)p.atkCd--;if(p.inv>0)p.inv--;if(p.hurtT>0)p.hurtT--;
  if(p.wallT>0)p.wallT--;if(p.drop>0)p.drop--;if(p.vineLock>0)p.vineLock--;
  if(p.landT>0)p.landT--;if(p.skidT>0)p.skidT--;if(p.bounceCd>0)p.bounceCd--;
+ if(p.comboT>0){p.comboT--;if(p.comboT===0)p.combo=0;}
  const ax=(BTN.right?1:0)-(BTN.left?1:0);
  if(ax!==0&&p.dashT<=0&&p.wallT<=0){
   if(p.ground&&p.vx*ax<-2.6&&p.skidT<=0){p.skidT=11;dust(p.x+p.w/2,p.y+p.h,4);}
@@ -167,9 +169,20 @@ function updPlayer(){
       burst(vcx,p.y+p.h,10,PAL.leaf,1.5,.04);}}
    if(!BTN.jump&&p.vy<-4.4)p.vy*=.52;
   }}
- if(EDGE.atk&&p.atkCd<=0){p.atkT=9;p.atkCd=17;p.hitList.length=0;
-  p.atkDir=BTN.up?1:((!p.ground&&BTN.down&&!p.climb)?-1:0);SFX.slash();}
- if(p.atkT>0){p.atkT--;doAttack(p);}
+ if(EDGE.atk&&p.atkCd<=0){
+  p.atkStage=p.comboT>0?(p.combo+1)%3:0;
+  p.combo=p.atkStage;p.comboT=0;
+  p.atkTotal=p.atkStage===2?11:9;
+  p.atkT=p.atkTotal;
+  p.atkCd=p.atkStage===2?22:15;
+  p.hitList.length=0;
+  p.atkDir=BTN.up?1:((!p.ground&&BTN.down&&!p.climb)?-1:0);
+  if(p.atkDir===0&&p.ground)p.vx+=p.face*1.5;
+  SFX.slash();
+  if(p.atkStage===2){tone(660,300,.12,'triangle',.09);
+   burst(p.x+p.w/2+p.face*16,p.y+p.h*.45,5,PAL.gold,1.8,.02);}
+ }
+ if(p.atkT>0){p.atkT--;doAttack(p);if(p.atkT===0)p.comboT=28;}
  if(EDGE.spec){if(!run.has.burst){SFX.lock();toast('ЧИХАНИЕ ГРИБНИЦЫ ЕЩЁ НЕ ПРОСНУЛОСЬ');}
   else if(p.charge<3){SFX.lock();toast('НУЖНО 3 ЗАРЯДА СПОР');}else{p.charge-=3;sporeBurst();}}
  const wasG=p.ground,wasVy=p.vy;
@@ -200,39 +213,53 @@ function updPlayer(){
  if(cx<10&&room.exits.left)goRoom('left');else if(cx>RW*TILE-10&&room.exits.right)goRoom('right');
  else if(cy<10&&room.exits.up)goRoom('up');else if(cy>RH*TILE-10&&room.exits.down)goRoom('down');
  if(room.locked)p.x=clamp(p.x,32,RW*TILE-32-p.w);}
-function doAttack(p){const hb=atkBox(p);let hitAny=false;
- for(let i=0;i<foes.length;i++){const f=foes[i];if(f.dead||p.hitList.indexOf(f.uid)>=0)continue;
-  if(overlap(hb,f)){p.hitList.push(f.uid);hurtFoe(f,pDmg(),p.atkDir===0?p.face:0);hitAny=true;}}
- if(boss&&!boss.dead&&p.hitList.indexOf('boss')<0&&overlap(hb,boss)){p.hitList.push('boss');hurtBoss(pDmg());hitAny=true;}
+function doAttack(p){
+ const hb=atkBox(p),fin=p.atkStage===2;
+ const dmg=pDmg()+(fin?1:0),kb=fin?1.9:1;
+ let hitAny=false;
+ for(let i=0;i<foes.length;i++){const f=foes[i];
+  if(f.dead||p.hitList.indexOf(f.uid)>=0)continue;
+  if(overlap(hb,{x:f.x-HITMAG,y:f.y-HITMAG,w:f.w+HITMAG*2,h:f.h+HITMAG*2})){
+   p.hitList.push(f.uid);
+   const dir=p.atkDir===0?p.face:sgn(f.x+f.w/2-(p.x+p.w/2));
+   hurtFoe(f,dmg,dir*kb);hitAny=true;}}
+ if(boss&&!boss.dead&&p.hitList.indexOf('boss')<0&&
+  overlap(hb,{x:boss.x-HITMAG,y:boss.y-HITMAG,w:boss.w+HITMAG*2,h:boss.h+HITMAG*2})){
+  p.hitList.push('boss');hurtBoss(dmg);hitAny=true;}
  for(let i=projs.length-1;i>=0;i--){const q=projs[i];
-  if(q.hostile&&overlap(hb,{x:q.x-q.r,y:q.y-q.r,w:q.r*2,h:q.r*2})){
+  if(q.hostile&&overlap(hb,{x:q.x-q.r-4,y:q.y-q.r-4,w:q.r*2+8,h:q.r*2+8})){
    const last=projs.pop();if(i<projs.length)projs[i]=last;
    burst(q.x,q.y,6,PAL.cream,1.6);addCharge(1);SFX.hit();hitAny=true;}}
- if(p.atkDir===-1){const x0=Math.floor(hb.x/TILE),x1=Math.floor((hb.x+hb.w)/TILE),
+ if(p.atkDir===-1){
+  const x0=Math.floor(hb.x/TILE),x1=Math.floor((hb.x+hb.w)/TILE),
    y0=Math.floor(hb.y/TILE),y1=Math.floor((hb.y+hb.h)/TILE);
   let hard=false;
   for(let ty=y0;ty<=y1;ty++)for(let tx=x0;tx<=x1;tx++){const c=tchar(tx,ty);if(c==='^'||c==='B')hard=true;}
-  if(hitAny||hard){pogo();if(hasRelic('grip')){p.dashCd=0;p.dj=false;}}}
- if(hitAny&&p.atkDir===0)p.vx-=p.face*1.4;}
-function sporeBurst(){const p=player,cx=p.x+p.w/2,cy=p.y+p.h/2,R=116;
+  if(hitAny||hard){pogo(fin);if(hasRelic('grip')){p.dashCd=0;p.dj=false;}}}
+ if(hitAny){
+  freeze=Math.max(freeze,fin?5:3);
+  shake=Math.max(shake,fin?4.6:2.6);
+  if(fin)flash=Math.max(flash,3);
+  if(p.atkDir===0)p.vx-=p.face*(fin?2.4:1.4);}}
+function sporeBurst(){const p=player,cx=p.x+p.w/2,cy=p.y+p.h/2,R=132;
  SFX.burst();shake=8;flash=5;vibe(30);burst(cx,cy,34,PAL.spore,4.2,.02);burst(cx,cy,14,PAL.cream,3,.02);
  const ring=spawnPart(cx,cy,0,0,16,PAL.glow,0,0);if(ring)ring.ring=1;
  for(let i=0;i<foes.length;i++){const f=foes[i];
   if(!f.dead&&dist(cx,cy,f.x+f.w/2,f.y+f.h/2)<R)hurtFoe(f,3+pDmg(),sgn(f.x+f.w/2-cx));}
- if(boss&&!boss.dead&&dist(cx,cy,boss.x+boss.w/2,boss.y+boss.h/2)<R+36)hurtBoss(3+pDmg());
+ if(boss&&!boss.dead&&dist(cx,cy,boss.x+boss.w/2,boss.y+boss.h/2)<R+40)hurtBoss(3+pDmg());
  for(let i=projs.length-1;i>=0;i--){const q=projs[i];
   if(q.hostile&&dist(cx,cy,q.x,q.y)<R){const last=projs.pop();if(i<projs.length)projs[i]=last;burst(q.x,q.y,5,PAL.cream,1.5);}}}
 function hurtPlayer(dmg,fromx){const p=player;
  if(p.inv>0||p.dashT>0||p.dead||mode!=='play')return;
- p.hp-=dmg;p.inv=74;p.hurtT=18;p.vx=(p.x+p.w/2<fromx?-1:1)*6.6;p.vy=-7;
- p.climb=false;p.dashT=0;p.wallSlide=false;p.landT=0;
+ p.hp-=dmg;p.inv=96;p.hurtT=20;p.vx=(p.x+p.w/2<fromx?-1:1)*7.4;p.vy=-7;
+ p.climb=false;p.dashT=0;p.wallSlide=false;p.landT=0;p.combo=0;p.comboT=0;p.atkT=0;
  freeze=6;shake=save.cfg.shake?7:0;flash=6;SFX.hurt();vibe(45);
  burst(p.x+p.w/2,p.y+p.h/2,12,PAL.danger,2.6);
  if(p.hp<=0)playerDown();}
 function playerDown(){const p=player;
- if(hasRelic('second')&&run.second){run.second=false;p.hp=3;p.inv=120;flash=8;SFX.heal();
+ if(hasRelic('second')&&run.second){run.second=false;p.hp=3;p.inv=130;flash=8;SFX.heal();
   burst(p.x+p.w/2,p.y+p.h/2,30,PAL.gold,3.5);toast('ВТОРОЕ ДЫХАНИЕ: ГРИБНИЦА ДЕРЖИТ ТЕБЯ ЗА ШЛЯПКУ');return;}
- if(DIFF[save.cfg.diff].rev){p.hp=p.max;run.spores=Math.floor(run.spores*.75);p.inv=110;
+ if(DIFF[save.cfg.diff].rev){p.hp=p.max;run.spores=Math.floor(run.spores*.75);p.inv=120;
   burst(p.x+p.w/2,p.y+p.h/2,26,PAL.spore,3);SFX.fire();loadRoom(run.check,'spawn');
   toast('КОСТЁР ВЕРНУЛ ТЕБЯ. ЧЕТВЕРТЬ СПОР СГОРЕЛА.');return;}
  p.dead=true;die();}
