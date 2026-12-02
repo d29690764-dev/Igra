@@ -1,9 +1,9 @@
-// www/js/levels.js — V2: архитектурные биомы. Залы со сводами, аркады, колоннады, шахты,
-// террасы, ниши и контрфорсы вместо квадратных комнат. Коллизия остаётся тайловой.
+// www/js/levels.js — лесные биомы: ярусы, шахты, ниши. Каждое дерево, корень и гриб
+// ставится только на найденную землю или найденный потолок — ничего не висит в воздухе.
 'use strict';
 const HALL_NAMES=[
- 'ЗАЛ МОЛЧАЛИВЫХ СВОДОВ','КОЛОННАДА СПОР','ГАЛЕРЕЯ УСТАВШИХ КОЛОНН',
- 'КРИПТА ТРЁХ ЗОНТИКОВ','АРКАДА ПОДЗЕМНЫХ ДОЖДЕЙ','СВОДЫ, КОТОРЫЕ ПОМНЯТ',
+ 'ЗАЛ МОЛЧАЛИВЫХ КОРНЕЙ','КОЛОННАДА СПОР','ГАЛЕРЕЯ СТАРЫХ ПНЕЙ',
+ 'КРИПТА ТРЁХ ЗОНТИКОВ','АРКАДА ПОДЗЕМНЫХ ДОЖДЕЙ','КОРНИ, КОТОРЫЕ ПОМНЯТ',
  'ПРИТВОР ГРИБНИЦЫ','ТРАНШЕЯ КОРНЕЙ','ПАЛАТА ТИХОЙ ГНИЛИ',
  'НЕФ ЗАБЫТЫХ ЗОНТИКОВ','ОБХОДНАЯ ГАЛЕРЕЯ','УСТОЙ МОХОВОГО ОРДЕНА',
  'ПОДЗЕМНАЯ КАФЕДРА','ХОДЫ МЕЖДУ ПНЯМИ','ЗАЛ ПОСЛЕДНЕГО ДОЖДЯ'];
@@ -39,8 +39,8 @@ function genWorld(depth){srand((Date.now()^(depth*7919))>>>0);
    if(n)r.exits[['right','left','up','down'][i]]=key(n.gx,n.gy);});
   r.bi=biomeOf(r.gy);
   r.seed=hash2(r.gx+31,r.gy+57);
-  const forms=['nave','arcade','warren','grotto','well','hollow'];
-  r.form=r.kind==='hub'?'nave':(r.kind==='boss'?'hollow':(r.kind==='shrine'?'nave':
+  const forms=['nave','grove','warren','grotto','well','hollow'];
+  r.form=r.kind==='hub'?'nave':(r.kind==='boss'?'hollow':(r.kind==='shrine'?'grove':
    (r.kind==='chest'?'warren':(r.kind==='fire'?'grotto':forms[r.seed%forms.length]))));
   if(r.kind==='combat'){const ni=Math.floor(rnd()*names.length);
    r.name=names.splice(ni,1)[0]||('ЗАЛ '+(1+Math.abs(r.gx*3+r.gy)));
@@ -56,6 +56,7 @@ function buildRoom(r){
  const inb=function(x,y){return x>=1&&y>=1&&x<RW-1&&y<RH-1;};
  const set=function(x,y,c,o){if(!inb(x,y))return;grid[y][x]=c;owner[y][x]=(o===undefined?-1:o);};
  const open=function(x,y){set(x,y,'.');};
+ const sol=function(x,y){return(x<0||y<0||x>=RW||y>=RH)?true:solidChar(grid[y][x]);};
  const cBlob=function(cx,cy,rx,ry,s){
   const x0=Math.max(1,Math.floor(cx-rx-1)),x1=Math.min(RW-2,Math.ceil(cx+rx+1));
   const y0=Math.max(1,Math.floor(cy-ry-1)),y1=Math.min(RH-2,Math.ceil(cy+ry+1));
@@ -77,7 +78,6 @@ function buildRoom(r){
     const dx=(x+.5-cx)/hw,dy=(y+.5-spring)/hw;
     if(dx*dx+dy*dy<=1)open(x,y);}};
 
- /* --- ярусы: террасные полы и живые своды --- */
  function stratum(yTop,yBot,x0,x1,ceilAmp,steps,sd){
   const floors=[];let cur=yBot,run=0;
   for(let x=x0;x<=x1;x++){
@@ -90,42 +90,30 @@ function buildRoom(r){
    for(let y=Math.max(1,c);y<floors[x];y++)open(x,y);}
   return floors;}
 
- const spineF=stratum(9,17,1,RW-2,2.0,1,11);
- const hallF=stratum(22,33,3,RW-4,3.0,2,29);
- const underF=stratum(37,43,2,RW-3,2.2,1,53);
+ stratum(9,17,1,RW-2,2.0,1,11);
+ stratum(22,33,3,RW-4,3.0,2,29);
+ stratum(37,43,2,RW-3,2.2,1,53);
 
- /* --- залы-уширения --- */
- const bulges=form==='hollow'?4:(form==='nave'?3:2);
+ const bulges=form==='hollow'?4:(form==='grove'?3:2);
  for(let i=0;i<bulges;i++){
   const cx=10+i*(RW-20)/Math.max(1,bulges-1)+vn(i*3.1,S)*4;
   cBlob(cx,27,9+Math.abs(vn(i*1.7,S+5))*6,7+Math.abs(vn(i*2.3,S+9))*3,S*.01+i);}
  if(form==='well'){cBlob(RW*.5,26,7,15,S*.02);cBlob(RW*.28,24,5,11,S*.03);cBlob(RW*.72,24,5,11,S*.04);}
  if(form==='grotto'){for(let i=0;i<5;i++)cBlob(8+i*16,30+vn(i,S)*5,6,5,S*.05+i);}
 
- /* --- шахты: вертикальная связность --- */
  const shafts=[8,19,30,44,58,71];
  shafts.forEach(function(sx,i){
   const wob=vn(i*2.7,S+13)*1.6;
   cCaps(sx+wob,10,sx-wob,44,2.5+Math.abs(vn(i,S+21))*.8);
   cBlob(sx,26,3.4,4.2,S*.06+i);});
-
- /* --- аркада между ярусами --- */
- const archX=[14,25,36,50,64];
- archX.forEach(function(ax){cArch(ax,23,5,7);});
- const lowArchX=[20,40,60];
- lowArchX.forEach(function(ax){cArch(ax,38,4,5);});
-
- /* --- ниши и боковые карманы --- */
- const alcoves=[];
+ [14,25,36,50,64].forEach(function(ax){cArch(ax,23,5,7);});
+ [20,40,60].forEach(function(ax){cArch(ax,38,4,5);});
  for(let i=0;i<6;i++){
   const ax=6+Math.floor(Math.abs(vn(i*1.9,S+31))*(RW-12));
   const ay=i%2?12:31;
-  const rx=3+Math.abs(vn(i*2.6,S+37))*2.2,ry=2.6+Math.abs(vn(i*3.4,S+41))*1.6;
-  cBlob(ax,ay,rx,ry,S*.07+i);
-  cCaps(ax,ay,ax,ay<20?15:33,1.9);
-  alcoves.push({x:ax,y:ay,rx:rx,ry:ry});}
+  cBlob(ax,ay,3+Math.abs(vn(i*2.6,S+37))*2.2,2.6+Math.abs(vn(i*3.4,S+41))*1.6,S*.07+i);
+  cCaps(ax,ay,ax,ay<20?15:33,1.9);}
 
- /* --- двери --- */
  const ex=r.exits;
  if(ex.left){cRect(0,10,4,15);for(let x=1;x<=4;x++)set(x,16,'#');}
  if(ex.right){cRect(RW-5,10,RW-1,15);for(let x=RW-5;x<=RW-2;x++)set(x,16,'#');}
@@ -133,10 +121,29 @@ function buildRoom(r){
  if(ex.down){cCaps(19.5,40,19.5,RH-1,2.2);cRect(18,RH-4,21,RH-1);
   [16,17,22,23].forEach(function(x){set(x,RH-3,'#');});}
 
- /* ---_feats: архитектура --- */
+ /* --- опора на реальную геометрию --- */
+ const floorBelow=function(x,y0){
+  for(let y=Math.max(2,y0);y<RH-1;y++)if(grid[y][x]==='#'&&!solidChar(grid[y-1][x]))return y;
+  return -1;};
+ const ceilAbove=function(x,y0){
+  for(let y=Math.min(RH-3,y0);y>=1;y--)if(grid[y][x]==='#'&&!solidChar(grid[y+1][x]))return y;
+  return -1;};
+ const colClear=function(x,y0,y1){
+  for(let y=y0;y<=y1;y++)if(solidChar(grid[y][x]))return false;
+  return true;};
+ const groundOK=function(x,fy,width){
+  const half=Math.floor(width/2);
+  for(let k=-half;k<=half;k++){const xx=x+k;
+   if(xx<1||xx>=RW-1)return false;
+   if(grid[fy][xx]!=='#')return false;
+   if(solidChar(grid[fy-1][xx]))return false;}
+  return true;};
+ const nearShaft=function(x){for(let i=0;i<shafts.length;i++)if(Math.abs(x-shafts[i])<3.4)return true;return false;};
+ const nearDoor=function(x,y){return (x<7||x>RW-8)&&(y>8&&y<19);};
+
  const feats=[];let fid=1;
  const push=function(f){f.id=fid++;feats.push(f);return f;};
- const raster={
+ const rast={
   rect:function(id,x0,y0,x1,y1,c){
    for(let y=Math.max(1,Math.round(y0));y<=Math.min(RH-2,Math.round(y1));y++)
     for(let x=Math.max(1,Math.round(x0));x<=Math.min(RW-2,Math.round(x1));x++)set(x,y,c||'#',id);},
@@ -145,156 +152,184 @@ function buildRoom(r){
    const y0=Math.max(1,Math.floor(cy-ry)),y1=Math.min(RH-2,Math.ceil(cy+ry));
    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)
     if(blobHit(x+.5,y+.5,cx,cy,Math.max(1,rx-.3),Math.max(1,ry-.3),s))set(x,y,'#',id);},
-  cone:function(id,cx,base,rx,h,up){
-   const y0=Math.max(1,Math.floor(up?base:base-h)),y1=Math.min(RH-2,Math.ceil(up?base+h:base));
-   for(let y=y0;y<=y1;y++){const t=clamp(up?(y-base)/h:(base-y)/h,0,1),w=rx*(1-t)-.25;
-    if(w<=0)continue;
-    for(let x=Math.max(1,Math.floor(cx-w));x<=Math.min(RW-2,Math.ceil(cx+w));x++)
-     if(Math.abs(x+.5-cx)<=w)set(x,y,'#',id);}},
   caps:function(id,x1,y1,x2,y2,r){
    const xa=Math.max(1,Math.floor(Math.min(x1,x2)-r)),xb=Math.min(RW-2,Math.ceil(Math.max(x1,x2)+r));
    const ya=Math.max(1,Math.floor(Math.min(y1,y2)-r)),yb=Math.min(RH-2,Math.ceil(Math.max(y1,y2)+r));
    for(let y=ya;y<=yb;y++)for(let x=xa;x<=xb;x++)
     if(segDist(x+.5,y+.5,x1,y1,x2,y2)<=Math.max(.6,r-.25))set(x,y,'#',id);},
+  cone:function(id,cx,base,rx,h){
+   const y0=Math.max(1,Math.floor(base-h)),y1=Math.min(RH-2,Math.ceil(base));
+   for(let y=y0;y<=y1;y++){const t=clamp((base-y)/h,0,1),w=rx*(1-t)-.2;
+    if(w<=0)continue;
+    for(let x=Math.max(1,Math.floor(cx-w));x<=Math.min(RW-2,Math.ceil(cx+w));x++)
+     if(Math.abs(x+.5-cx)<=w)set(x,y,'#',id);}},
   row:function(id,ty,xa,xb,c){
    for(let x=Math.max(1,Math.round(xa));x<=Math.min(RW-2,Math.round(xb));x++)set(x,ty,c||'=',id);}
  };
- const floorAt=function(x,arr){const v=arr[clamp(Math.round(x),0,RW-1)];return v===undefined?RH-6:v;};
- const nearShaft=function(x){for(let i=0;i<shafts.length;i++)if(Math.abs(x-shafts[i])<3.2)return true;return false;};
 
- /* колоннада в зале */
- const colX=[12,22,34,47,60,68];
- colX.forEach(function(cxT,i){
-  if(nearShaft(cxT))return;
-  const fy=floorAt(cxT,hallF);
-  const hT=3+((hash2(cxT,S)%3));
-  const w=(1.5+((hash2(cxT,S+3)%3)*.35))*TILE;
-  const f=push({k:'pillar',cx:cxT*TILE+16,y1:(fy-hT)*TILE,y2:fy*TILE+4,w:w});
-  raster.rect(f.id,cxT-.8,fy-hT,cxT+.8,fy-1);
-  raster.row(f.id,fy-hT,cxT-1,cxT+1,'#');});
+ /* живые деревья: от найденного пола до найденного потолка */
+ const treeX=[12,22,34,47,60,68];
+ treeX.forEach(function(xT,i){
+  if(nearShaft(xT)||nearDoor(xT,26))return;
+  const fy=floorBelow(xT,24);
+  const cy=ceilAbove(xT,26);
+  if(fy<0||cy<0||fy-cy<6)return;
+  if(!colClear(xT,cy+1,fy-1))return;
+  if(!groundOK(xT,fy,2))return;
+  const hPx=(fy-cy)*TILE;
+  const f=push({k:'trunk',cx:xT*TILE+16,y2:fy*TILE+6,h:hPx+8,
+   w:(1.5+((hash2(xT,S)%3)*.30))*TILE,s:i*1.9,knot:(hash2(xT,S+3)%100)/100,crown:true});
+  rast.rect(f.id,xT-.8,cy+1,xT+.8,fy-1);});
 
- /* арочные кольца аркады */
- archX.forEach(function(ax){
-  push({k:'arch',cx:ax*TILE+16,y2:23*TILE,w:5*TILE,h:7*TILE});});
- lowArchX.forEach(function(ax){
-  push({k:'arch',cx:ax*TILE+16,y2:38*TILE,w:4*TILE,h:5*TILE});});
+ /* пни: строго на земле, сломанная макушка */
+ for(let i=0;i<8;i++){
+  const xT=6+Math.floor(Math.abs(vn(i*2.3,S+401))*(RW-12));
+  if(nearShaft(xT)||nearDoor(xT,26))continue;
+  const fy=floorBelow(xT,i%2?24:38);
+  if(fy<0||!groundOK(xT,fy,2))continue;
+  const hT=3+((hash2(xT,S+409)%2));
+  if(!colClear(xT,fy-hT,fy-1))continue;
+  const f=push({k:'trunk',cx:xT*TILE+16,y2:fy*TILE+6,h:hT*TILE+6,
+   w:(1.6+((hash2(xT,S+419)%3)*.28))*TILE,s:i*2.6,knot:(hash2(xT,S+421)%100)/100,crown:false});
+  rast.rect(f.id,xT-.8,fy-hT,xT+.8,fy-1);
+  rast.row(f.id,fy-hT,xT-1,xT+1,'#');}
 
- /* нервюрные своды над залом и над нижним ярусом */
- push({k:'vault',x1:4*TILE,x2:(RW-4)*TILE,y2:22*TILE,h:3.2*TILE,n:9});
- push({k:'vault',x1:3*TILE,x2:(RW-3)*TILE,y2:37*TILE,h:2.4*TILE,n:7});
- push({k:'vault',x1:2*TILE,x2:(RW-2)*TILE,y2:9*TILE,h:2.2*TILE,n:8});
-
- /* контрфорсы у стен */
- [[3,1],[RW-4,-1],[3,1],[RW-4,-1]].forEach(function(b,i){
-  const xT=b[0],dir=b[1],fy=i<2?floorAt(xT,hallF):floorAt(xT,underF);
-  const f=push({k:'buttress',x1:xT*TILE+16,y2:fy*TILE+4,w:3.2*TILE,h:(i<2?5:3.4)*TILE,dir:dir});
-  for(let s=0;s<5;s++){const t=s/5;
-   raster.rect(f.id,dir>0?xT:xT-3*(1-t*.66),fy-5+t*5,dir>0?xT+3*(1-t*.66):xT,fy-5+t*5+.9);}});
-
- /* сталактиты со сводов */
- for(let i=0;i<10;i++){
-  const xT=5+Math.floor(Math.abs(vn(i*2.1,S+61))*(RW-10));
-  if(nearShaft(xT))continue;
-  let cy=0;for(let y=2;y<RH-4;y++){if(grid[y][xT]==='#'&&grid[y+1][xT]==='.'){cy=y+1;break;}}
-  if(!cy||cy>34)continue;
-  const hT=2+((hash2(xT,S+7)%3));
-  const f=push({k:'stalactite',cx:xT*TILE+16,y1:cy*TILE,w:1.5*TILE,h:hT*TILE});
-  raster.cone(f.id,xT+.5,cy,.85,hT,true);}
-
- /* корневища у стен */
+ /* корневые арки: обе ноги на одном полу, вершина под потолком */
  for(let i=0;i<4;i++){
-  const xT=i%2?4+((hash2(i,S+81)%4)):RW-6-((hash2(i,S+83)%4));
-  const yT=24+((hash2(i,S+87)%14));
-  const rx=2.4+((hash2(i,S+89)%3)*.5),ry=2.2+((hash2(i,S+91)%3)*.5);
-  const f=push({k:'rootmass',cx:xT*TILE+16,cy:yT*TILE,rx:rx*TILE,ry:ry*TILE,s:i*1.7});
-  raster.blob(f.id,xT+.5,yT+.5,rx,ry,f.s);}
+  const cxT=12+Math.floor(Math.abs(vn(i*3.1,S+431))*(RW-26));
+  const span=5+((hash2(i,S+433)%3));
+  const lx=cxT-Math.floor(span/2),rx2=lx+span;
+  if(lx<3||rx2>RW-4||nearShaft(cxT))continue;
+  const fy=floorBelow(cxT,24);
+  if(fy<0)continue;
+  if(!groundOK(lx,fy,1)||!groundOK(rx2,fy,1))continue;
+  const cy=ceilAbove(cxT,fy-3);
+  if(cy<0||fy-cy<5)continue;
+  let clear=true;
+  for(let x=lx;x<=rx2;x++)if(!colClear(x,cy+1,fy-1))clear=false;
+  if(!clear)continue;
+  const hPx=(fy-cy-1)*TILE;
+  const f=push({k:'arch',x1:lx*TILE+16,x2:rx2*TILE+16,cx:cxT*TILE+16,
+   base:fy*TILE+4,top:(fy*TILE)-hPx,w:span*TILE,h:hPx,th:Math.max(20,TILE*.8)});
+  rast.caps(f.id,lx+.5,fy,lx+.5+span*.12,fy-hPx/TILE*.65,.55);
+  rast.caps(f.id,rx2+.5,fy,rx2+.5-span*.12,fy-hPx/TILE*.65,.55);
+  for(let k=0;k<=8;k++){const t=k/8,t2=(k+1)/8;
+   const ax=lx+.5+span*.12+(span*.76)*t,ay=fy-hPx/TILE*.65-Math.sin(t*Math.PI)*hPx/TILE*.5;
+   const bx2=lx+.5+span*.12+(span*.76)*t2,by2=fy-hPx/TILE*.65-Math.sin(t2*Math.PI)*hPx/TILE*.5;
+   if(k<8)rast.caps(f.id,ax,ay,bx2,by2,.5);}}
 
- /* валуны, брёвна, грибы, сталагмиты */
- for(let i=0;i<7;i++){
+ /* валуны и брёвна: лежат на найденной земле */
+ for(let i=0;i<8;i++){
   const xT=6+Math.floor(Math.abs(vn(i*1.3,S+101))*(RW-12));
   if(nearShaft(xT))continue;
-  const fy=floorAt(xT,i%2?underF:hallF);
-  const rx=(1.1+Math.abs(vn(i*2.2,S+103))*1.9),ry=rx*(.6+Math.abs(vn(i,S+107))*.3);
-  const f=push({k:'boulder',cx:xT*TILE+16,cy:fy*TILE-ry*TILE*.55,rx:rx*TILE,ry:ry*TILE,s:i*2.3});
-  raster.blob(f.id,xT+.5,fy-ry*.55,rx,ry,f.s);}
- for(let i=0;i<4;i++){
-  const xT=10+Math.floor(Math.abs(vn(i*3.7,S+111))*(RW-22));
+  const fy=floorBelow(xT,i%2?38:24);
+  if(fy<0)continue;
+  const rx=(1.1+Math.abs(vn(i*2.2,S+103))*1.7),ry=rx*(.6+Math.abs(vn(i,S+107))*.3);
+  if(!groundOK(xT,fy,Math.ceil(rx*2)))continue;
+  if(!colClear(xT,fy-Math.ceil(ry*2),fy-1))continue;
+  const f=push({k:'boulder',cx:xT*TILE+16,cy:fy*TILE-ry*TILE*.55+6,rx:rx*TILE,ry:ry*TILE,s:i*2.3});
+  rast.blob(f.id,xT+.5,fy-ry*.55+.2,rx,ry,f.s);}
+ for(let i=0;i<5;i++){
+  const xT=10+Math.floor(Math.abs(vn(i*3.7,S+111))*(RW-24));
   if(nearShaft(xT))continue;
-  const fy=floorAt(xT,hallF);
-  const L=(4+((hash2(i,S+113)%4)))*TILE,a=(vn(i,S+117))*.28,rad=(.7+((hash2(i,S+119)%2)*.25))*TILE;
-  const cx=xT*TILE+16,cy=fy*TILE-rad*.8;
-  const f=push({k:'log',cx:cx,cy:cy,L:L,a:a,r:rad});
-  const dx=Math.cos(a)*L/TILE/2,dy=Math.sin(a)*L/TILE/2;
-  raster.caps(f.id,cx/TILE-dx,cy/TILE-dy,cx/TILE+dx,cy/TILE+dy,rad/TILE);}
- for(let i=0;i<6;i++){
+  const fy=floorBelow(xT,24);
+  if(fy<0)continue;
+  const lenT=4+((hash2(i,S+113)%4));
+  const lx=xT-Math.floor(lenT/2),rx2=lx+lenT;
+  if(lx<2||rx2>RW-3||!groundOK(lx,fy,1)||!groundOK(rx2,fy,1))continue;
+  let clear=true;for(let x=lx;x<=rx2;x++)if(!colClear(x,fy-2,fy-1))clear=false;
+  if(!clear)continue;
+  const rad=(.65+((hash2(i,S+119)%2)*.2))*TILE;
+  const cx=(lx+rx2)/2*TILE+16,cy=fy*TILE-rad*.75;
+  const f=push({k:'log',cx:cx,cy:cy,L:lenT*TILE,a:0,r:rad});
+  rast.caps(f.id,lx+.5,fy-rad/TILE*.75,rx2+.5,fy-rad/TILE*.75,rad/TILE);}
+
+ /* грибы: ножка из земли, шляпка в свободном воздухе */
+ for(let i=0;i<7;i++){
   const xT=7+Math.floor(Math.abs(vn(i*2.9,S+127))*(RW-14));
   if(nearShaft(xT))continue;
-  const fy=floorAt(xT,i%3?hallF:underF);
-  const rx=(1.8+Math.abs(vn(i*1.1,S+131))*2.6)*TILE,ry=rx*.34;
-  const stem=(2.4+Math.abs(vn(i*2.4,S+137))*3.2)*TILE;
-  const baseY=fy*TILE+4,capY=baseY-stem;
-  if(capY<6*TILE)continue;
-  const f=push({k:'mushroom',cx:xT*TILE+16,base:baseY,capY:capY,rx:rx,ry:ry,
+  const fy=floorBelow(xT,i%3?24:38);
+  if(fy<0||!groundOK(xT,fy,2))continue;
+  const rx=(1.8+Math.abs(vn(i*1.1,S+131))*2.4)*TILE,ry=rx*.34;
+  const stem=(2.4+Math.abs(vn(i*2.4,S+137))*3.0)*TILE;
+  const capRow=Math.round((fy*TILE-stem)/TILE);
+  if(capRow<5||!colClear(xT,capRow-1,fy-1))continue;
+  const half=Math.round(rx*.62/TILE);
+  let capOK=true;
+  for(let k=-half;k<=half;k++){const xx=xT+k;
+   if(xx<1||xx>=RW-1||solidChar(grid[capRow][xx]))capOK=false;}
+  if(!capOK)continue;
+  const f=push({k:'mushroom',cx:xT*TILE+16,base:fy*TILE+4,capY:capRow*TILE,rx:rx,ry:ry,
    sw:Math.max(22,rx*.30),spots:4+((hash2(i,S+139)%5)),glow:bi===0&&i%2===0});
-  raster.caps(f.id,xT+.5,baseY/TILE,xT+.5,(capY+ry*.5)/TILE,Math.max(.7,rx*.15/TILE));
-  raster.row(f.id,Math.round(capY/TILE),xT-rx*.62/TILE,xT+rx*.62/TILE,'=');}
- if(bi===0){for(let i=0;i<6;i++){
+  rast.caps(f.id,xT+.5,fy,xT+.5,capRow+ry*.5/TILE,Math.max(.7,rx*.15/TILE));
+  rast.row(f.id,capRow,xT-half,xT+half,'=');}
+
+ /* корневые пики из земли */
+ if(bi!==2){for(let i=0;i<6;i++){
   const xT=8+Math.floor(Math.abs(vn(i*4.1,S+149))*(RW-16));
   if(nearShaft(xT))continue;
-  const fy=floorAt(xT,underF);
-  const rx=(.8+Math.abs(vn(i,S+151)))*TILE,h=(2.4+Math.abs(vn(i*2,S+157))*2.6)*TILE;
-  const f=push({k:'stalag',cx:xT*TILE+16,base:fy*TILE+4,rx:rx,h:h});
-  raster.cone(f.id,xT+.5,fy,rx/TILE,h/TILE,false);}}
+  const fy=floorBelow(xT,38);
+  if(fy<0||!groundOK(xT,fy,2))continue;
+  const hT=2.4+Math.abs(vn(i*2,S+157))*2.2;
+  if(!colClear(xT,fy-Math.ceil(hT),fy-1))continue;
+  const rx=(.8+Math.abs(vn(i,S+151)))*TILE;
+  const f=push({k:'stalag',cx:xT*TILE+16,base:fy*TILE+4,rx:rx,h:hT*TILE});
+  rast.cone(f.id,xT+.5,fy,rx/TILE,hT);}}
 
- /* полки-галереи */
+ /* трутовики: только на стене, боком к породе */
  for(let i=0;i<14;i++){
   const xT=4+Math.floor(Math.abs(vn(i*1.7,S+163))*(RW-12));
-  const len=3+((hash2(i,S+167)%5));
   const ty=10+Math.floor(Math.abs(vn(i*2.3,S+173))*28);
-  if(grid[ty][xT]!=='.'||grid[ty-1][xT]!=='.')continue;
-  let ok=true;for(let k=0;k<len;k++)if(xT+k>=RW-2||grid[ty][xT+k]!=='#')ok=false;
+  if(ty<3||ty>RH-4)continue;
+  const len=3+((hash2(i,S+167)%4));
+  let side=0;
+  if(sol(xT-1,ty)&&!sol(xT,ty))side=1;
+  else if(sol(xT+len,ty)&&!sol(xT+len-1,ty))side=-1;
+  if(!side)continue;
+  let ok=true;
+  for(let k=0;k<len;k++){const xx=xT+k;
+   if(xx<1||xx>=RW-1||grid[ty][xx]!=='.'||grid[ty-1][xx]!=='.')ok=false;}
   if(!ok)continue;
-  const f=push({k:'shelf',x1:xT*TILE,x2:(xT+len)*TILE,y:ty*TILE,th:22,s:i*1.3});
-  raster.row(f.id,ty,xT,xT+len-1,'=');}
+  const f=push({k:'shelf',x1:xT*TILE,x2:(xT+len)*TILE,y:ty*TILE,th:22,s:i*1.3,side:side});
+  rast.row(f.id,ty,xT,xT+len-1,'=');}
 
- /* пруды и папоротники */
- if(bi!==2){const px=26+((hash2(3,S+179)%18));
-  push({k:'pond',x1:(px-5)*TILE,x2:(px+5)*TILE,y:(underF[px]-1)*TILE+8,h:1.6*TILE});}
+ /* пруд в низине и папоротники на земле */
+ if(bi!==2){
+  const px=26+((hash2(3,S+179)%18));
+  const fy=floorBelow(px,38);
+  if(fy>0&&groundOK(px,fy,6))
+   push({k:'pond',x1:(px-5)*TILE,x2:(px+5)*TILE,y:(fy-1)*TILE+8,h:1.6*TILE});}
  for(let i=0;i<26;i++){
   const xT=2+Math.floor(Math.abs(vn(i*1.1,S+181))*(RW-4));
-  let fy=-1;
-  for(let y=RH-3;y>3;y--){if(grid[y][xT]==='#'&&grid[y-1][xT]==='.'){fy=y;break;}}
-  if(fy<0)continue;
+  const fy=floorBelow(xT,6);
+  if(fy<0||!groundOK(xT,fy,1))continue;
   push({k:'fern',cx:xT*TILE+16+((hash2(i,S+191)%17)-8),base:fy*TILE+4,
    L:26+((hash2(i,S+193)%52)),n:4+((hash2(i,S+197)%4)),tilt:(vn(i,S+199))*.28});}
 
  r.feats=feats;r.owner=owner;
 
- /* --- пол: профиль для переднего плана --- */
  const surf=[];
  for(let x=0;x<RW;x++){let fy=RH-3;
   for(let y=RH-3;y>3;y--){if(grid[y][x]==='#'&&grid[y-1][x]==='.'){fy=y;break;}}
   surf[x]=fy;}
  r.surf=surf;
 
- /* --- лианы, потоки, батуты, шипы --- */
- shafts.forEach(function(sx,i){
+ shafts.forEach(function(sx){
   const xT=Math.round(sx);
   for(let y=6;y<RH-4;y++){
    if(grid[y][xT]==='.'){grid[y][xT]='~';owner[y][xT]=-1;}
-   if(y%5===2&&grid[y][xT+1]==='#'&&grid[y-1][xT+1]==='.'){grid[y][xT+1]='=';owner[y][xT+1]=-1;}}});
+   if(y%5===2&&xT+1<RW-1&&grid[y][xT+1]==='#'&&grid[y-1][xT+1]==='.'){grid[y][xT+1]='=';owner[y][xT+1]=-1;}}});
  r.bouncers=[];
  for(let i=0;i<6;i++){
   const xT=6+Math.floor(Math.abs(vn(i*3.3,S+211))*(RW-12));
   if(nearShaft(xT))continue;
   const fy=surf[xT];
-  if(grid[fy-1][xT]!=='.')continue;
+  if(fy<3||grid[fy-1][xT]!=='.')continue;
   grid[fy-1][xT]='B';owner[fy-1][xT]=-1;
   r.bouncers.push({tx:xT,ty:fy-1,x:xT*TILE,y:(fy-1)*TILE,sq:0});}
  for(let i=0;i<(bi===2?3:2);i++){
-  const sx=shafts[(i*2+1)%shafts.length];
-  const xT=Math.round(sx)+2;
-  if(xT>=RW-2)continue;
+  const xT=Math.round(shafts[(i*2+1)%shafts.length])+2;
+  if(xT>=RW-3)continue;
   const top=14+i*8;
   for(let y=top;y<top+9&&y<RH-3;y++)
    for(let x=xT;x<=xT+1&&x<RW-2;x++)
@@ -307,7 +342,6 @@ function buildRoom(r){
   if(!ok)continue;
   for(let k=0;k<len;k++){grid[fy-1][xT+k]='^';owner[fy-1][xT+k]=-1;}}
 
- /* --- тайник --- */
  r.gates=[];
  if(r.kind==='chest'){
   const vx=52,vy=13;
@@ -317,7 +351,6 @@ function buildRoom(r){
   cCaps(vx-4,15,vx-1,vy-1,1.8);
   set(vx-3,vy+1,'=');set(vx-2,vy+1,'=');}
 
- /* --- точки, объекты, твари --- */
  r.grid=grid;r.spots=[];r.air=[];r.props=[];r.foes=[];r.npcs=[];
  for(let y=3;y<RH-2;y++)for(let x=2;x<RW-2;x++){const t=grid[y][x];
   if((t==='#'||t==='=')&&grid[y-1][x]==='.'&&grid[y-2][x]==='.'&&grid[y-3][x]==='.')
