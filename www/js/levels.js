@@ -1,31 +1,22 @@
-// www/js/levels.js — процедурные биомы 80×48 (2560×1536): рельеф, валуны, брёвна, стволы,
-// гигантские грибы, корневые арки, полки, пруды, папоротники, лианы, потоки, шипы
+// www/js/levels.js — V2: архитектурные биомы. Залы со сводами, аркады, колоннады, шахты,
+// террасы, ниши и контрфорсы вместо квадратных комнат. Коллизия остаётся тайловой.
 'use strict';
-const TPL={};
-function T(n,s){TPL[n]=s.split('\n').filter(function(r){return r.length>0;});}
-T('hub',`
-........................
-....=====......=====....
-........................
-..==................==..
-........................
-....##############......
-...################.....
-........................
-..==..............==....
-........................
-....====......====......
-........................`);
-const FUNNY=['ПОДЛЕСОК ИМЕНИ МОКРИЦЫ','ТРИ ПНЯ И ОДНО НЕДОРАЗУМЕНИЕ','ЛИПКАЯ ЛУЖА НЕУДАЧ',
- 'КОЛОДЕЦ ЗАБЫТЫХ ЗОНТИКОВ','ПОДВАЛ ЗАБЫВЧИВОСТИ','ОБЛАЧНЫЙ ТУПИК','КРОНА ПЕНСИОНЕРОВ-СВЕТЛЯЧКОВ',
- 'ГАЛЕРЕЯ НЕУДАВШИХСЯ СПОР','ТРОПА, КОТОРАЯ ПЕРЕДУМАЛА','МОХОВАЯ ПРИЁМНАЯ','СКЛАД ЖЕЛУДЕЙ (ПУСТО)',
- 'ВЕТКА СОМНИТЕЛЬНОЙ НАДЁЖНОСТИ','ЗАЛЕЖЬ ВЕЖЛИВЫХ МУХОМОРОВ','ПЕНЬКИНА ЗАВОДЬ',
- 'ДОЛГАЯ ПОЛЯНА ОЖИДАНИЯ','САРКОФАГ ОДНОГО ЖЕЛУДЯ','ПЕРЕВАЛ УСТАВШИХ СПОР'];
+const HALL_NAMES=[
+ 'ЗАЛ МОЛЧАЛИВЫХ СВОДОВ','КОЛОННАДА СПОР','ГАЛЕРЕЯ УСТАВШИХ КОЛОНН',
+ 'КРИПТА ТРЁХ ЗОНТИКОВ','АРКАДА ПОДЗЕМНЫХ ДОЖДЕЙ','СВОДЫ, КОТОРЫЕ ПОМНЯТ',
+ 'ПРИТВОР ГРИБНИЦЫ','ТРАНШЕЯ КОРНЕЙ','ПАЛАТА ТИХОЙ ГНИЛИ',
+ 'НЕФ ЗАБЫТЫХ ЗОНТИКОВ','ОБХОДНАЯ ГАЛЕРЕЯ','УСТОЙ МОХОВОГО ОРДЕНА',
+ 'ПОДЗЕМНАЯ КАФЕДРА','ХОДЫ МЕЖДУ ПНЯМИ','ЗАЛ ПОСЛЕДНЕГО ДОЖДЯ'];
 const NAMES={hub:'КОСТЁР МИЦЕЛИЯ',shrine:'СВЯТИЛИЩЕ',chest:'ТАЙНИК ГРИБНИЦЫ',fire:'ТИХАЯ ЗАВОДЬ',boss:'СЕРДЦЕ МИЦЕЛИЯ'};
 function key(x,y){return x+','+y;}
 let world=null;
 function vn(x,s){const i=Math.floor(x),f=x-i,a=hash2(i,s)%1000/1000,b=hash2(i+1,s)%1000/1000;
  const t=f*f*(3-2*f);return (a+(b-a)*t)*2-1;}
+function solidChar(c){return c==='#'||c==='G'||c==='X';}
+function spotNear(spots,ty,tx){let best=null,bs=1e9;
+ for(let i=0;i<spots.length;i++){const s=spots[i],sc=Math.abs(s.ty-ty)*3+Math.abs(s.tx-tx);
+  if(sc<bs){bs=sc;best=s;}}return best||{x:19*TILE+16,y:(RH-6)*TILE,tx:19,ty:RH-6};}
+function renderRoomCanvas(r){r.canvas=null;r.chunks=null;}
 function genWorld(depth){srand((Date.now()^(depth*7919))>>>0);
  const cells={},list=[],dirs=[[1,0],[-1,0],[0,-1],[0,1]];
  function add(x,y){const r={gx:x,gy:y,kind:'combat',exits:{},seen:false,visited:false,killed:{},built:false};
@@ -43,196 +34,306 @@ function genWorld(depth){srand((Date.now()^(depth*7919))>>>0);
   const r=mid.splice(idx,1)[0];r.kind='shrine';r.shrine=i;}
  for(let i=0;i<2&&mid.length;i++)mid.splice(Math.floor(rnd()*mid.length),1)[0].kind='chest';
  if(mid.length)mid.splice(Math.floor(mid.length/2),1)[0].kind='fire';
- const names=FUNNY.slice();
+ const names=HALL_NAMES.slice();
  list.forEach(function(r){dirs.forEach(function(d,i){const n=cells[key(r.gx+d[0],r.gy+d[1])];
    if(n)r.exits[['right','left','up','down'][i]]=key(n.gx,n.gy);});
   r.bi=biomeOf(r.gy);
+  r.seed=hash2(r.gx+31,r.gy+57);
+  const forms=['nave','arcade','warren','grotto','well','hollow'];
+  r.form=r.kind==='hub'?'nave':(r.kind==='boss'?'hollow':(r.kind==='shrine'?'nave':
+   (r.kind==='chest'?'warren':(r.kind==='fire'?'grotto':forms[r.seed%forms.length]))));
   if(r.kind==='combat'){const ni=Math.floor(rnd()*names.length);
-   r.name=names.splice(ni,1)[0]||('ЛЕС '+(1+Math.abs(r.gx*3+r.gy)));
+   r.name=names.splice(ni,1)[0]||('ЗАЛ '+(1+Math.abs(r.gx*3+r.gy)));
    r.sub=r.bi===0?'КОРНЕВЫЕ КОЛОДЦЫ':(r.bi===2?'ГНИЛАЯ КРОНА':'ПОДЛЕСОК');}
-  else{r.name=NAMES[r.kind];r.sub=r.kind==='boss'?'ЗДЕСЬ ЖИВЕТ МАТЕРЬ':'ТИХОЕ МЕСТО';}
-  r.seed=hash2(r.gx+31,r.gy+57);});
+  else{r.name=NAMES[r.kind];r.sub=r.kind==='boss'?'ЗДЕСЬ ЖИВЕТ МАТЕРЬ':'ТИХОЕ МЕСТО';}});
  return{cells:cells,list:list,boss:boss,start:cells['0,0'],depth:depth};}
-function solidChar(c){return c==='#'||c==='G'||c==='X';}
-function spotNear(spots,ty,tx){let best=null,bs=1e9;
- for(let i=0;i<spots.length;i++){const s=spots[i],sc=Math.abs(s.ty-ty)*3+Math.abs(s.tx-tx);
-  if(sc<bs){bs=sc;best=s;}}return best||{x:19*TILE+16,y:(RH-6)*TILE,tx:19,ty:RH-6};}
-function makeRaster(grid,owner,id){
- const set=function(tx,ty,ch){if(tx<1||ty<1||tx>=RW-1||ty>=RH-1)return;
-  grid[ty][tx]=ch;owner[ty][tx]=id;};
- return{
-  blob:function(cx,cy,rx,ry,s,ch){
-   const x0=Math.max(1,Math.floor((cx-rx)/TILE)),x1=Math.min(RW-2,Math.ceil((cx+rx)/TILE));
-   const y0=Math.max(1,Math.floor((cy-ry)/TILE)),y1=Math.min(RH-2,Math.ceil((cy+ry)/TILE));
-   for(let ty=y0;ty<=y1;ty++)for(let tx=x0;tx<=x1;tx++)
-    if(blobHit(tx*TILE+16,ty*TILE+16,cx,cy,Math.max(6,rx-9),Math.max(6,ry-9),s))set(tx,ty,ch);},
-  caps:function(x1,y1,x2,y2,r,ch){
-   const xa=Math.max(1,Math.floor((Math.min(x1,x2)-r)/TILE)),xb=Math.min(RW-2,Math.ceil((Math.max(x1,x2)+r)/TILE));
-   const ya=Math.max(1,Math.floor((Math.min(y1,y2)-r)/TILE)),yb=Math.min(RH-2,Math.ceil((Math.max(y1,y2)+r)/TILE));
-   for(let ty=ya;ty<=yb;ty++)for(let tx=xa;tx<=xb;tx++)
-    if(segDist(tx*TILE+16,ty*TILE+16,x1,y1,x2,y2)<=Math.max(4,r-8))set(tx,ty,ch);},
-  trunk:function(f){
-   const y0=Math.max(1,Math.floor((f.y2-f.h)/TILE)),y1=Math.min(RH-2,Math.floor(f.y2/TILE));
-   for(let ty=y0;ty<=y1;ty++){const y=ty*TILE+16,w=trunkW(f,y)/2-8;
-    if(w<=0)continue;
-    const xa=Math.max(1,Math.floor((f.cx-w)/TILE)),xb=Math.min(RW-2,Math.ceil((f.cx+w)/TILE));
-    for(let tx=xa;tx<=xb;tx++)if(Math.abs(tx*TILE+16-f.cx)<=w)set(tx,ty,'#');}},
-  cone:function(cx,base,rx,h){
-   const y0=Math.max(1,Math.floor((base-h)/TILE)),y1=Math.min(RH-2,Math.floor(base/TILE));
-   for(let ty=y0;ty<=y1;ty++){const y=ty*TILE+16,t=clamp((base-y)/h,0,1),w=rx*(1-t)-8;
-    if(w<=0)continue;
-    const xa=Math.max(1,Math.floor((cx-w)/TILE)),xb=Math.min(RW-2,Math.ceil((cx+w)/TILE));
-    for(let tx=xa;tx<=xb;tx++)if(Math.abs(tx*TILE+16-cx)<=w)set(tx,ty,'#');}},
-  row:function(ty,xa,xb,ch){for(let tx=Math.max(1,xa);tx<=Math.min(RW-2,xb);tx++)set(tx,ty,ch);},
-  set:set};}
+
 function buildRoom(r){
  if(r.built){if(!r.canvas)renderRoomCanvas(r);return r;}
- const S=r.seed%9973,bi=r.bi;
+ const S=r.seed%9973,bi=r.bi,form=r.form;
  const grid=[],owner=[];
- for(let y=0;y<RH;y++){const a=[],b=[];for(let x=0;x<RW;x++){a.push('.');b.push(-1);}grid.push(a);owner.push(b);}
- for(let x=0;x<RW;x++){grid[0][x]='#';grid[RH-2][x]='#';grid[RH-1][x]='#';}
- for(let y=0;y<RH;y++){grid[y][0]='#';grid[y][RW-1]='#';}
- const surf=[],base=RH-11;
- for(let x=0;x<RW;x++){
-  let v=base+vn(x*.055,S)*4.2+vn(x*.15,S+91)*2.1+vn(x*.31,S+17)*1.1;
-  if(bi===0)v+=2;if(bi===2)v+=1;
-  surf.push(clamp(Math.round(v),22,RH-5));}
- for(let x=1;x<RW;x++){if(surf[x]>surf[x-1]+1)surf[x]=surf[x-1]+1;if(surf[x]<surf[x-1]-1)surf[x]=surf[x-1]-1;}
- for(let x=RW-2;x>=0;x--){if(surf[x]>surf[x+1]+1)surf[x]=surf[x+1]+1;if(surf[x]<surf[x+1]-1)surf[x]=surf[x+1]-1;}
- const ponds=[];
- if(bi!==2){const np=bi===0?2:1;
-  for(let i=0;i<np;i++){const cx=ri(14,RW-16),w=ri(5,9);
-   for(let x=cx-w;x<=cx+w;x++)if(x>2&&x<RW-3)surf[x]=Math.min(RH-4,surf[x]+2);
-   ponds.push({x1:(cx-w)*TILE,x2:(cx+w)*TILE,y:(surf[cx]-2)*TILE+6,h:2*TILE});}}
- for(let x=1;x<RW-1;x++)for(let y=surf[x];y<RH;y++)grid[y][x]='#';
- const ceil=[];
- for(let x=0;x<RW;x++)ceil.push(bi===0?clamp(Math.round(3+vn(x*.09,S+7)*2.4+vn(x*.22,S+3)*1.2),1,8):1);
- if(bi===0)for(let x=1;x<RW-1;x++)for(let y=1;y<=ceil[x];y++)grid[y][x]='#';
- const feats=[];let fid=1;
- function push(f){f.id=fid++;feats.push(f);return f;}
- const nearDoorCol=function(tx){return (tx<7)||(tx>RW-8)||(tx>15&&tx<24);};
- const nB=ri(11,18);
- for(let i=0;i<nB;i++){const tx=ri(4,RW-5);if(nearDoorCol(tx)&&rnd()<.6)continue;
-  const rx=ri(30,105),ry=Math.round(rx*(.55+rnd()*.4));
-  const cy=surf[tx]*TILE-ry*.55+ri(-10,14);
-  const f=push({k:'boulder',cx:tx*TILE+16,cy:cy,rx:rx,ry:ry,s:rnd()*9});
-  makeRaster(grid,owner,f.id).blob(f.cx,f.cy,rx,ry,f.s,'#');}
- const nL=ri(5,9);
- for(let i=0;i<nL;i++){const tx=ri(8,RW-9);if(nearDoorCol(tx))continue;
-  const L=ri(150,360),a=(rnd()-.5)*.55,r=ri(22,40);
-  const cx=tx*TILE+16,cy=surf[tx]*TILE-r*.7-ri(0,60);
-  const f=push({k:'log',cx:cx,cy:cy,L:L,a:a,r:r});
-  const dx=Math.cos(a)*L/2,dy=Math.sin(a)*L/2;
-  makeRaster(grid,owner,f.id).caps(cx-dx,cy-dy,cx+dx,cy+dy,r,'#');}
- const nT=bi===0?ri(2,4):ri(4,7);
- for(let i=0;i<nT;i++){let tx=ri(9,RW-10),tries=0;
-  while(nearDoorCol(tx)&&tries++<12)tx=ri(9,RW-10);
-  if(nearDoorCol(tx))continue;
-  const w=ri(64,124),h=ri(320,760),y2=surf[tx]*TILE+8;
-  const f=push({k:'trunk',cx:tx*TILE+16,y2:y2,h:h,w:w,s:rnd()*9,knot:rnd()});
-  makeRaster(grid,owner,f.id).trunk(f);}
- const nM=ri(7,13);
- for(let i=0;i<nM;i++){const tx=ri(5,RW-6);
-  const rx=ri(56,150),ry=Math.round(rx*.34),sw=Math.max(22,Math.round(rx*.30));
-  const stemH=ri(80,240),baseY=surf[tx]*TILE+6,capY=baseY-stemH;
-  if(capY<5*TILE)continue;
-  const f=push({k:'mushroom',cx:tx*TILE+16,base:baseY,capY:capY,rx:rx,ry:ry,sw:sw,
-   spots:ri(4,9),glow:bi===0&&rnd()<.6});
-  const rr2=makeRaster(grid,owner,f.id);
-  rr2.caps(f.cx,baseY,f.cx,capY+ry*.5,sw/2,'#');
-  const capRow=Math.max(2,Math.round(capY/TILE)),half=Math.round(rx*.62/TILE);
-  rr2.row(capRow,tx-half,tx+half,'=');}
- const nA=bi===0?ri(3,5):ri(1,3);
- for(let i=0;i<nA;i++){const tx=ri(10,RW-14);if(nearDoorCol(tx))continue;
-  const w=ri(150,260),h=ri(130,220),th=ri(26,44);
-  const bx=tx*TILE+16,baseY=surf[tx]*TILE+6;
-  const f=push({k:'arch',x1:bx-w/2,x2:bx+w/2,cx:bx,base:baseY,top:baseY-h,w:w,h:h,th:th});
-  const rr2=makeRaster(grid,owner,f.id);
-  rr2.caps(f.x1,baseY,f.x1+w*.12,baseY-h*.65,th/2,'#');
-  rr2.caps(f.x2,baseY,f.x2-w*.12,baseY-h*.65,th/2,'#');
-  for(let k=0;k<8;k++){const t=k/8,t2=(k+1)/8;
-   const ax=f.x1+w*.12+(w*.76)*t,ay=baseY-h*.65-Math.sin(t*Math.PI)*h*.5;
-   const bx2=f.x1+w*.12+(w*.76)*t2,by2=baseY-h*.65-Math.sin(t2*Math.PI)*h*.5;
-   rr2.caps(ax,ay,bx2,by2,th/2,'#');}}
- if(bi===0){const nS=ri(5,9);
-  for(let i=0;i<nS;i++){const tx=ri(6,RW-7);if(nearDoorCol(tx))continue;
-   const rx=ri(26,52),h=ri(90,210),baseY=surf[tx]*TILE+6;
-   const f=push({k:'stalag',cx:tx*TILE+16,base:baseY,rx:rx,h:h});
-   makeRaster(grid,owner,f.id).cone(f.cx,baseY,rx,h);}}
- const nSh=ri(12,20);
- for(let i=0;i<nSh;i++){const tx=ri(5,RW-12),len=ri(3,9),ty=ri(9,RH-9);
-  if(ty>=surf[tx]-2)continue;
-  const f=push({k:'shelf',x1:tx*TILE,x2:(tx+len)*TILE,y:ty*TILE,th:ri(20,34),s:rnd()*9});
-  makeRaster(grid,owner,f.id).row(ty,tx,tx+len-1,'=');}
- if(bi===2){const nI=ri(5,8);
-  for(let i=0;i<nI;i++){const tx=ri(8,RW-9),ty=ri(12,30),rx=ri(70,170),ry=ri(34,62);
-   const f=push({k:'boulder',cx:tx*TILE+16,cy:ty*TILE,rx:rx,ry:ry,s:rnd()*9});
-   makeRaster(grid,owner,f.id).blob(f.cx,f.cy,rx,ry,f.s,'#');}}
- ponds.forEach(function(w){push({k:'pond',x1:w.x1,x2:w.x2,y:w.y,h:w.h});});
- const nF=ri(26,44);
- for(let i=0;i<nF;i++){const tx=ri(2,RW-3);
-  push({k:'fern',cx:tx*TILE+16+ri(-10,10),base:surf[tx]*TILE+4,L:ri(30,86),n:ri(4,7),tilt:(rnd()-.5)*.3});}
- r.feats=feats;r.owner=owner;r.surf=surf;r.ceil=ceil;
- for(let x=1;x<RW-1;x++){
-  for(let y=Math.max(2,surf[x]-3);y<surf[x];y++){grid[y][x]='.';owner[y][x]=-1;}
-  if(bi===0)for(let y=ceil[x]+1;y<=ceil[x]+3&&y<surf[x]-3;y++){grid[y][x]='.';owner[y][x]=-1;}}
- for(let x=3;x<RW-5;x+=4){
-  const row=15+(hash2(x,S)%3)-1,len=3;
-  for(let k=0;k<len;k++){const tx=x+k;if(tx>=RW-2)break;
-   for(let y=10;y<=14;y++){grid[y][tx]='.';owner[y][tx]=-1;}
-   grid[row][tx]='=';owner[row][tx]=-1;}}
- const vineX=[6,19,34,50,66,RW-7];
- vineX.forEach(function(tx){
-  const top=bi===0?ceil[tx]+1:2,bot=(r.exits.down?RH-3:surf[tx]-1);
-  for(let y=top;y<=bot;y++){grid[y][tx]='~';owner[y][tx]=-1;
-   if(tx>1&&grid[y][tx-1]==='#'&&y>top+2&&rnd()<.12){grid[y][tx-1]='.';owner[y][tx-1]=-1;}}});
+ for(let y=0;y<RH;y++){const a=[],b=[];for(let x=0;x<RW;x++){a.push('#');b.push(-1);}grid.push(a);owner.push(b);}
+ const inb=function(x,y){return x>=1&&y>=1&&x<RW-1&&y<RH-1;};
+ const set=function(x,y,c,o){if(!inb(x,y))return;grid[y][x]=c;owner[y][x]=(o===undefined?-1:o);};
+ const open=function(x,y){set(x,y,'.');};
+ const cBlob=function(cx,cy,rx,ry,s){
+  const x0=Math.max(1,Math.floor(cx-rx-1)),x1=Math.min(RW-2,Math.ceil(cx+rx+1));
+  const y0=Math.max(1,Math.floor(cy-ry-1)),y1=Math.min(RH-2,Math.ceil(cy+ry+1));
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)
+   if(blobHit(x+.5,y+.5,cx,cy,rx,ry,s))open(x,y);};
+ const cCaps=function(x1,y1,x2,y2,rad){
+  const xa=Math.max(1,Math.floor(Math.min(x1,x2)-rad-1)),xb=Math.min(RW-2,Math.ceil(Math.max(x1,x2)+rad+1));
+  const ya=Math.max(1,Math.floor(Math.min(y1,y2)-rad-1)),yb=Math.min(RH-2,Math.ceil(Math.max(y1,y2)+rad+1));
+  for(let y=ya;y<=yb;y++)for(let x=xa;x<=xb;x++)
+   if(segDist(x+.5,y+.5,x1,y1,x2,y2)<=rad)open(x,y);};
+ const cRect=function(x0,y0,x1,y1){
+  for(let y=Math.max(1,Math.round(y0));y<=Math.min(RH-2,Math.round(y1));y++)
+   for(let x=Math.max(1,Math.round(x0));x<=Math.min(RW-2,Math.round(x1));x++)open(x,y);};
+ const cArch=function(cx,by,w,h){
+  const hw=w/2,spring=by-h+hw;
+  cRect(cx-hw,spring,cx+hw,by);
+  for(let y=Math.max(1,Math.floor(by-h));y<=spring;y++)
+   for(let x=Math.max(1,Math.floor(cx-hw));x<=Math.min(RW-2,Math.ceil(cx+hw));x++){
+    const dx=(x+.5-cx)/hw,dy=(y+.5-spring)/hw;
+    if(dx*dx+dy*dy<=1)open(x,y);}};
+
+ /* --- ярусы: террасные полы и живые своды --- */
+ function stratum(yTop,yBot,x0,x1,ceilAmp,steps,sd){
+  const floors=[];let cur=yBot,run=0;
+  for(let x=x0;x<=x1;x++){
+   if(run<=0){cur=yBot-Math.round(Math.abs(vn(x*.06,S+sd))*steps);run=5+Math.floor(Math.abs(vn(x*.11,S+sd+3))*6);}
+   floors[x]=cur;run--;}
+  for(let x=x0+1;x<=x1;x++){const d=floors[x]-floors[x-1];
+   if(Math.abs(d)>2)floors[x]=floors[x-1]+(d>0?2:-2);}
+  for(let x=x0;x<=x1;x++){
+   const c=Math.round(yTop+vn(x*.085,S+sd*3)*ceilAmp+vn(x*.24,S+sd+7)*1.3);
+   for(let y=Math.max(1,c);y<floors[x];y++)open(x,y);}
+  return floors;}
+
+ const spineF=stratum(9,17,1,RW-2,2.0,1,11);
+ const hallF=stratum(22,33,3,RW-4,3.0,2,29);
+ const underF=stratum(37,43,2,RW-3,2.2,1,53);
+
+ /* --- залы-уширения --- */
+ const bulges=form==='hollow'?4:(form==='nave'?3:2);
+ for(let i=0;i<bulges;i++){
+  const cx=10+i*(RW-20)/Math.max(1,bulges-1)+vn(i*3.1,S)*4;
+  cBlob(cx,27,9+Math.abs(vn(i*1.7,S+5))*6,7+Math.abs(vn(i*2.3,S+9))*3,S*.01+i);}
+ if(form==='well'){cBlob(RW*.5,26,7,15,S*.02);cBlob(RW*.28,24,5,11,S*.03);cBlob(RW*.72,24,5,11,S*.04);}
+ if(form==='grotto'){for(let i=0;i<5;i++)cBlob(8+i*16,30+vn(i,S)*5,6,5,S*.05+i);}
+
+ /* --- шахты: вертикальная связность --- */
+ const shafts=[8,19,30,44,58,71];
+ shafts.forEach(function(sx,i){
+  const wob=vn(i*2.7,S+13)*1.6;
+  cCaps(sx+wob,10,sx-wob,44,2.5+Math.abs(vn(i,S+21))*.8);
+  cBlob(sx,26,3.4,4.2,S*.06+i);});
+
+ /* --- аркада между ярусами --- */
+ const archX=[14,25,36,50,64];
+ archX.forEach(function(ax){cArch(ax,23,5,7);});
+ const lowArchX=[20,40,60];
+ lowArchX.forEach(function(ax){cArch(ax,38,4,5);});
+
+ /* --- ниши и боковые карманы --- */
+ const alcoves=[];
+ for(let i=0;i<6;i++){
+  const ax=6+Math.floor(Math.abs(vn(i*1.9,S+31))*(RW-12));
+  const ay=i%2?12:31;
+  const rx=3+Math.abs(vn(i*2.6,S+37))*2.2,ry=2.6+Math.abs(vn(i*3.4,S+41))*1.6;
+  cBlob(ax,ay,rx,ry,S*.07+i);
+  cCaps(ax,ay,ax,ay<20?15:33,1.9);
+  alcoves.push({x:ax,y:ay,rx:rx,ry:ry});}
+
+ /* --- двери --- */
  const ex=r.exits;
- if(ex.left){for(let y=11;y<=14;y++)for(let x=0;x<=3;x++){grid[y][x]='.';owner[y][x]=-1;}
-  for(let x=1;x<=4;x++){grid[15][x]='#';owner[15][x]=-1;}}
- if(ex.right){for(let y=11;y<=14;y++)for(let x=RW-4;x<RW;x++){grid[y][x]='.';owner[y][x]=-1;}
-  for(let x=RW-5;x<=RW-2;x++){grid[15][x]='#';owner[15][x]=-1;}}
- if(ex.up)for(let x=18;x<=21;x++)for(let y=0;y<=2;y++){grid[y][x]='.';owner[y][x]=-1;}
- if(ex.down){for(let x=18;x<=21;x++)for(let y=RH-4;y<RH;y++){grid[y][x]='.';owner[y][x]=-1;}
-  [16,17,22,23].forEach(function(x){grid[RH-3][x]='#';owner[RH-3][x]=-1;});}
- const nTh=ri(6,12);
- for(let i=0;i<nTh;i++){const tx=ri(6,RW-9),len=ri(2,5);
-  if(nearDoorCol(tx))continue;
-  let ok2=true;
-  for(let k=0;k<len;k++){const cx2=tx+k;if(cx2>=RW-2||surf[cx2]===undefined){ok2=false;break;}
-   if(grid[surf[cx2]-1][cx2]!=='.')ok2=false;}
-  if(!ok2)continue;
-  for(let k=0;k<len;k++){const cx2=tx+k;if(cx2<RW-2)grid[surf[cx2]-1][cx2]='^';}}
+ if(ex.left){cRect(0,10,4,15);for(let x=1;x<=4;x++)set(x,16,'#');}
+ if(ex.right){cRect(RW-5,10,RW-1,15);for(let x=RW-5;x<=RW-2;x++)set(x,16,'#');}
+ if(ex.up){cCaps(19.5,0,19.5,14,2.2);cRect(18,0,21,3);}
+ if(ex.down){cCaps(19.5,40,19.5,RH-1,2.2);cRect(18,RH-4,21,RH-1);
+  [16,17,22,23].forEach(function(x){set(x,RH-3,'#');});}
+
+ /* ---_feats: архитектура --- */
+ const feats=[];let fid=1;
+ const push=function(f){f.id=fid++;feats.push(f);return f;};
+ const raster={
+  rect:function(id,x0,y0,x1,y1,c){
+   for(let y=Math.max(1,Math.round(y0));y<=Math.min(RH-2,Math.round(y1));y++)
+    for(let x=Math.max(1,Math.round(x0));x<=Math.min(RW-2,Math.round(x1));x++)set(x,y,c||'#',id);},
+  blob:function(id,cx,cy,rx,ry,s){
+   const x0=Math.max(1,Math.floor(cx-rx)),x1=Math.min(RW-2,Math.ceil(cx+rx));
+   const y0=Math.max(1,Math.floor(cy-ry)),y1=Math.min(RH-2,Math.ceil(cy+ry));
+   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)
+    if(blobHit(x+.5,y+.5,cx,cy,Math.max(1,rx-.3),Math.max(1,ry-.3),s))set(x,y,'#',id);},
+  cone:function(id,cx,base,rx,h,up){
+   const y0=Math.max(1,Math.floor(up?base:base-h)),y1=Math.min(RH-2,Math.ceil(up?base+h:base));
+   for(let y=y0;y<=y1;y++){const t=clamp(up?(y-base)/h:(base-y)/h,0,1),w=rx*(1-t)-.25;
+    if(w<=0)continue;
+    for(let x=Math.max(1,Math.floor(cx-w));x<=Math.min(RW-2,Math.ceil(cx+w));x++)
+     if(Math.abs(x+.5-cx)<=w)set(x,y,'#',id);}},
+  caps:function(id,x1,y1,x2,y2,r){
+   const xa=Math.max(1,Math.floor(Math.min(x1,x2)-r)),xb=Math.min(RW-2,Math.ceil(Math.max(x1,x2)+r));
+   const ya=Math.max(1,Math.floor(Math.min(y1,y2)-r)),yb=Math.min(RH-2,Math.ceil(Math.max(y1,y2)+r));
+   for(let y=ya;y<=yb;y++)for(let x=xa;x<=xb;x++)
+    if(segDist(x+.5,y+.5,x1,y1,x2,y2)<=Math.max(.6,r-.25))set(x,y,'#',id);},
+  row:function(id,ty,xa,xb,c){
+   for(let x=Math.max(1,Math.round(xa));x<=Math.min(RW-2,Math.round(xb));x++)set(x,ty,c||'=',id);}
+ };
+ const floorAt=function(x,arr){const v=arr[clamp(Math.round(x),0,RW-1)];return v===undefined?RH-6:v;};
+ const nearShaft=function(x){for(let i=0;i<shafts.length;i++)if(Math.abs(x-shafts[i])<3.2)return true;return false;};
+
+ /* колоннада в зале */
+ const colX=[12,22,34,47,60,68];
+ colX.forEach(function(cxT,i){
+  if(nearShaft(cxT))return;
+  const fy=floorAt(cxT,hallF);
+  const hT=3+((hash2(cxT,S)%3));
+  const w=(1.5+((hash2(cxT,S+3)%3)*.35))*TILE;
+  const f=push({k:'pillar',cx:cxT*TILE+16,y1:(fy-hT)*TILE,y2:fy*TILE+4,w:w});
+  raster.rect(f.id,cxT-.8,fy-hT,cxT+.8,fy-1);
+  raster.row(f.id,fy-hT,cxT-1,cxT+1,'#');});
+
+ /* арочные кольца аркады */
+ archX.forEach(function(ax){
+  push({k:'arch',cx:ax*TILE+16,y2:23*TILE,w:5*TILE,h:7*TILE});});
+ lowArchX.forEach(function(ax){
+  push({k:'arch',cx:ax*TILE+16,y2:38*TILE,w:4*TILE,h:5*TILE});});
+
+ /* нервюрные своды над залом и над нижним ярусом */
+ push({k:'vault',x1:4*TILE,x2:(RW-4)*TILE,y2:22*TILE,h:3.2*TILE,n:9});
+ push({k:'vault',x1:3*TILE,x2:(RW-3)*TILE,y2:37*TILE,h:2.4*TILE,n:7});
+ push({k:'vault',x1:2*TILE,x2:(RW-2)*TILE,y2:9*TILE,h:2.2*TILE,n:8});
+
+ /* контрфорсы у стен */
+ [[3,1],[RW-4,-1],[3,1],[RW-4,-1]].forEach(function(b,i){
+  const xT=b[0],dir=b[1],fy=i<2?floorAt(xT,hallF):floorAt(xT,underF);
+  const f=push({k:'buttress',x1:xT*TILE+16,y2:fy*TILE+4,w:3.2*TILE,h:(i<2?5:3.4)*TILE,dir:dir});
+  for(let s=0;s<5;s++){const t=s/5;
+   raster.rect(f.id,dir>0?xT:xT-3*(1-t*.66),fy-5+t*5,dir>0?xT+3*(1-t*.66):xT,fy-5+t*5+.9);}});
+
+ /* сталактиты со сводов */
+ for(let i=0;i<10;i++){
+  const xT=5+Math.floor(Math.abs(vn(i*2.1,S+61))*(RW-10));
+  if(nearShaft(xT))continue;
+  let cy=0;for(let y=2;y<RH-4;y++){if(grid[y][xT]==='#'&&grid[y+1][xT]==='.'){cy=y+1;break;}}
+  if(!cy||cy>34)continue;
+  const hT=2+((hash2(xT,S+7)%3));
+  const f=push({k:'stalactite',cx:xT*TILE+16,y1:cy*TILE,w:1.5*TILE,h:hT*TILE});
+  raster.cone(f.id,xT+.5,cy,.85,hT,true);}
+
+ /* корневища у стен */
+ for(let i=0;i<4;i++){
+  const xT=i%2?4+((hash2(i,S+81)%4)):RW-6-((hash2(i,S+83)%4));
+  const yT=24+((hash2(i,S+87)%14));
+  const rx=2.4+((hash2(i,S+89)%3)*.5),ry=2.2+((hash2(i,S+91)%3)*.5);
+  const f=push({k:'rootmass',cx:xT*TILE+16,cy:yT*TILE,rx:rx*TILE,ry:ry*TILE,s:i*1.7});
+  raster.blob(f.id,xT+.5,yT+.5,rx,ry,f.s);}
+
+ /* валуны, брёвна, грибы, сталагмиты */
+ for(let i=0;i<7;i++){
+  const xT=6+Math.floor(Math.abs(vn(i*1.3,S+101))*(RW-12));
+  if(nearShaft(xT))continue;
+  const fy=floorAt(xT,i%2?underF:hallF);
+  const rx=(1.1+Math.abs(vn(i*2.2,S+103))*1.9),ry=rx*(.6+Math.abs(vn(i,S+107))*.3);
+  const f=push({k:'boulder',cx:xT*TILE+16,cy:fy*TILE-ry*TILE*.55,rx:rx*TILE,ry:ry*TILE,s:i*2.3});
+  raster.blob(f.id,xT+.5,fy-ry*.55,rx,ry,f.s);}
+ for(let i=0;i<4;i++){
+  const xT=10+Math.floor(Math.abs(vn(i*3.7,S+111))*(RW-22));
+  if(nearShaft(xT))continue;
+  const fy=floorAt(xT,hallF);
+  const L=(4+((hash2(i,S+113)%4)))*TILE,a=(vn(i,S+117))*.28,rad=(.7+((hash2(i,S+119)%2)*.25))*TILE;
+  const cx=xT*TILE+16,cy=fy*TILE-rad*.8;
+  const f=push({k:'log',cx:cx,cy:cy,L:L,a:a,r:rad});
+  const dx=Math.cos(a)*L/TILE/2,dy=Math.sin(a)*L/TILE/2;
+  raster.caps(f.id,cx/TILE-dx,cy/TILE-dy,cx/TILE+dx,cy/TILE+dy,rad/TILE);}
+ for(let i=0;i<6;i++){
+  const xT=7+Math.floor(Math.abs(vn(i*2.9,S+127))*(RW-14));
+  if(nearShaft(xT))continue;
+  const fy=floorAt(xT,i%3?hallF:underF);
+  const rx=(1.8+Math.abs(vn(i*1.1,S+131))*2.6)*TILE,ry=rx*.34;
+  const stem=(2.4+Math.abs(vn(i*2.4,S+137))*3.2)*TILE;
+  const baseY=fy*TILE+4,capY=baseY-stem;
+  if(capY<6*TILE)continue;
+  const f=push({k:'mushroom',cx:xT*TILE+16,base:baseY,capY:capY,rx:rx,ry:ry,
+   sw:Math.max(22,rx*.30),spots:4+((hash2(i,S+139)%5)),glow:bi===0&&i%2===0});
+  raster.caps(f.id,xT+.5,baseY/TILE,xT+.5,(capY+ry*.5)/TILE,Math.max(.7,rx*.15/TILE));
+  raster.row(f.id,Math.round(capY/TILE),xT-rx*.62/TILE,xT+rx*.62/TILE,'=');}
+ if(bi===0){for(let i=0;i<6;i++){
+  const xT=8+Math.floor(Math.abs(vn(i*4.1,S+149))*(RW-16));
+  if(nearShaft(xT))continue;
+  const fy=floorAt(xT,underF);
+  const rx=(.8+Math.abs(vn(i,S+151)))*TILE,h=(2.4+Math.abs(vn(i*2,S+157))*2.6)*TILE;
+  const f=push({k:'stalag',cx:xT*TILE+16,base:fy*TILE+4,rx:rx,h:h});
+  raster.cone(f.id,xT+.5,fy,rx/TILE,h/TILE,false);}}
+
+ /* полки-галереи */
+ for(let i=0;i<14;i++){
+  const xT=4+Math.floor(Math.abs(vn(i*1.7,S+163))*(RW-12));
+  const len=3+((hash2(i,S+167)%5));
+  const ty=10+Math.floor(Math.abs(vn(i*2.3,S+173))*28);
+  if(grid[ty][xT]!=='.'||grid[ty-1][xT]!=='.')continue;
+  let ok=true;for(let k=0;k<len;k++)if(xT+k>=RW-2||grid[ty][xT+k]!=='#')ok=false;
+  if(!ok)continue;
+  const f=push({k:'shelf',x1:xT*TILE,x2:(xT+len)*TILE,y:ty*TILE,th:22,s:i*1.3});
+  raster.row(f.id,ty,xT,xT+len-1,'=');}
+
+ /* пруды и папоротники */
+ if(bi!==2){const px=26+((hash2(3,S+179)%18));
+  push({k:'pond',x1:(px-5)*TILE,x2:(px+5)*TILE,y:(underF[px]-1)*TILE+8,h:1.6*TILE});}
+ for(let i=0;i<26;i++){
+  const xT=2+Math.floor(Math.abs(vn(i*1.1,S+181))*(RW-4));
+  let fy=-1;
+  for(let y=RH-3;y>3;y--){if(grid[y][xT]==='#'&&grid[y-1][xT]==='.'){fy=y;break;}}
+  if(fy<0)continue;
+  push({k:'fern',cx:xT*TILE+16+((hash2(i,S+191)%17)-8),base:fy*TILE+4,
+   L:26+((hash2(i,S+193)%52)),n:4+((hash2(i,S+197)%4)),tilt:(vn(i,S+199))*.28});}
+
+ r.feats=feats;r.owner=owner;
+
+ /* --- пол: профиль для переднего плана --- */
+ const surf=[];
+ for(let x=0;x<RW;x++){let fy=RH-3;
+  for(let y=RH-3;y>3;y--){if(grid[y][x]==='#'&&grid[y-1][x]==='.'){fy=y;break;}}
+  surf[x]=fy;}
+ r.surf=surf;
+
+ /* --- лианы, потоки, батуты, шипы --- */
+ shafts.forEach(function(sx,i){
+  const xT=Math.round(sx);
+  for(let y=6;y<RH-4;y++){
+   if(grid[y][xT]==='.'){grid[y][xT]='~';owner[y][xT]=-1;}
+   if(y%5===2&&grid[y][xT+1]==='#'&&grid[y-1][xT+1]==='.'){grid[y][xT+1]='=';owner[y][xT+1]=-1;}}});
  r.bouncers=[];
- const nBo=ri(4,7);
- for(let i=0;i<nBo;i++){const tx=ri(6,RW-7);if(nearDoorCol(tx))continue;
-  const ty=surf[tx]-1;if(grid[ty][tx]!=='.')continue;
-  grid[ty][tx]='B';r.bouncers.push({tx:tx,ty:ty,x:tx*TILE,y:ty*TILE,sq:0});}
- const nU=bi===2?ri(2,4):ri(1,3);
- for(let i=0;i<nU;i++){const tx=ri(10,RW-11);if(nearDoorCol(tx))continue;
-  const h=ri(9,17),top=Math.max(3,surf[tx]-h);
-  for(let y=top;y<surf[tx];y++)for(let x=tx;x<=tx+1&&x<RW-2;x++){grid[y][x]='U';owner[y][x]=-1;}}
+ for(let i=0;i<6;i++){
+  const xT=6+Math.floor(Math.abs(vn(i*3.3,S+211))*(RW-12));
+  if(nearShaft(xT))continue;
+  const fy=surf[xT];
+  if(grid[fy-1][xT]!=='.')continue;
+  grid[fy-1][xT]='B';owner[fy-1][xT]=-1;
+  r.bouncers.push({tx:xT,ty:fy-1,x:xT*TILE,y:(fy-1)*TILE,sq:0});}
+ for(let i=0;i<(bi===2?3:2);i++){
+  const sx=shafts[(i*2+1)%shafts.length];
+  const xT=Math.round(sx)+2;
+  if(xT>=RW-2)continue;
+  const top=14+i*8;
+  for(let y=top;y<top+9&&y<RH-3;y++)
+   for(let x=xT;x<=xT+1&&x<RW-2;x++)
+    if(grid[y][x]==='.'){grid[y][x]='U';owner[y][x]=-1;}}
+ for(let i=0;i<8;i++){
+  const xT=7+Math.floor(Math.abs(vn(i*2.7,S+223))*(RW-16));
+  if(nearShaft(xT)||xT<6||xT>RW-7)continue;
+  const fy=surf[xT],len=2+((hash2(i,S+227)%3));
+  let ok=true;for(let k=0;k<len;k++)if(xT+k>=RW-2||grid[fy-1][xT+k]!=='.')ok=false;
+  if(!ok)continue;
+  for(let k=0;k<len;k++){grid[fy-1][xT+k]='^';owner[fy-1][xT+k]=-1;}}
+
+ /* --- тайник --- */
  r.gates=[];
  if(r.kind==='chest'){
-  for(let x=23;x<=31;x++){grid[6][x]='#';grid[11][x]='#';owner[6][x]=-1;owner[11][x]=-1;}
-  for(let y=7;y<=10;y++){grid[y][31]='#';owner[y][31]=-1;grid[y][23]='G';owner[y][23]=-1;
-   r.gates.push({x:23*TILE,y:y*TILE});}
-  for(let y=7;y<=10;y++)for(let x=24;x<=30;x++){grid[y][x]='.';owner[y][x]=-1;}
-  grid[11][21]='=';grid[11][22]='=';owner[11][21]=-1;owner[11][22]=-1;}
+  const vx=52,vy=13;
+  cRect(vx-1,vy-4,vx+7,vy);
+  for(let x=vx-1;x<=vx+7;x++){set(x,vy-5,'#');set(x,vy+1,'#');}
+  for(let y=vy-4;y<=vy;y++){set(vx+8,y,'#');set(vx-1,y,'G');r.gates.push({x:(vx-1)*TILE,y:y*TILE});}
+  cCaps(vx-4,15,vx-1,vy-1,1.8);
+  set(vx-3,vy+1,'=');set(vx-2,vy+1,'=');}
+
+ /* --- точки, объекты, твари --- */
  r.grid=grid;r.spots=[];r.air=[];r.props=[];r.foes=[];r.npcs=[];
  for(let y=3;y<RH-2;y++)for(let x=2;x<RW-2;x++){const t=grid[y][x];
   if((t==='#'||t==='=')&&grid[y-1][x]==='.'&&grid[y-2][x]==='.'&&grid[y-3][x]==='.')
    r.spots.push({x:x*TILE+16,y:y*TILE,tx:x,ty:y});
-  if(t==='.'&&grid[y-1][x]==='.'&&grid[y+1][x]==='.'&&y<RH-6&&y>4)r.air.push({x:x*TILE+16,y:y*TILE+16});}
+  if(t==='.'&&grid[y-1][x]==='.'&&grid[y+1][x]==='.'&&y<RH-6&&y>4)
+   r.air.push({x:x*TILE+16,y:y*TILE+16});}
  const free=r.spots.filter(function(s){
-  return !((s.tx<8&&s.ty>9&&s.ty<18)||(s.tx>RW-9&&s.ty>9&&s.ty<18)||(s.ty<5)||(s.tx>14&&s.tx<25&&s.ty>RH-8));});
- if(r.kind==='hub'||r.kind==='fire'){const s=spotNear(free,RH-11,Math.round(RW/2));
+  return !((s.tx<8&&s.ty>8&&s.ty<19)||(s.tx>RW-9&&s.ty>8&&s.ty<19)||(s.ty<5)||(s.tx>14&&s.tx<25&&s.ty>RH-8));});
+ if(r.kind==='hub'||r.kind==='fire'){const s=spotNear(free,32,Math.round(RW/2));
   r.props.push({t:'fire',x:s.x,y:s.y,ph:0});}
- if(r.kind==='shrine'){const s=spotNear(free,Math.round(RH*.45),Math.round(RW*.55));
+ if(r.kind==='shrine'){const s=spotNear(free,30,Math.round(RW*.55));
   r.props.push({t:'shrine',x:s.x,y:s.y,ph:0,idx:r.shrine,used:false});}
- if(r.kind==='chest'){r.props.push({t:'chest',x:27*TILE+16,y:11*TILE,ph:0,used:false});
-  r.props.push({t:'cache',x:25*TILE+16,y:10*TILE,ph:10,used:false});
-  r.props.push({t:'cache',x:29*TILE+16,y:10*TILE,ph:30,used:false});}
- if(r.kind==='hub'){const s=spotNear(free,RH-11,Math.round(RW/2)-9);
+ if(r.kind==='chest'){r.props.push({t:'chest',x:(52+3)*TILE+16,y:14*TILE,ph:0,used:false});
+  r.props.push({t:'cache',x:(52+1)*TILE+16,y:13*TILE,ph:10,used:false});
+  r.props.push({t:'cache',x:(52+5)*TILE+16,y:13*TILE,ph:30,used:false});}
+ if(r.kind==='hub'){const s=spotNear(free,32,Math.round(RW/2)-9);
   r.npcs.push({t:'truffle',x:s.x,y:s.y,id:'truffle'});}
  if(r.kind==='combat'&&free.length&&rnd()<.55){const s=pick(free);
   r.props.push({t:'lore',x:s.x,y:s.y,ph:0,used:false,lore:Math.floor(rnd()*LORE.length)});}
@@ -240,7 +341,7 @@ function buildRoom(r){
  for(let i=0;i<caches&&free.length;i++){const s=pick(free);
   r.props.push({t:'cache',x:s.x,y:s.y-10,ph:ri(0,60),used:false});}
  if(r.kind==='combat'){const d=DIFF[save.cfg.diff];
-  const n=Math.round((7+Math.min(9,r.dist*1.6))*d.cnt)+ri(0,3),pool=free.slice();
+  const n=Math.round((6+Math.min(8,r.dist*1.4))*d.cnt)+ri(0,2),pool=free.slice();
   for(let i=0;i<n&&pool.length;i++){const s=pool.splice(Math.floor(rnd()*pool.length),1)[0];
    let type;const q=rnd();
    if(bi===2)type=q<.42?'flyer':(q<.68?'hopper':(q<.88?'spitter':'crawler'));
@@ -248,77 +349,7 @@ function buildRoom(r){
    else type=q<.3?'crawler':(q<.58?'hopper':(q<.82?'spitter':'brute'));
    if(r.dist<2&&type==='brute')type='hopper';
    r.foes.push({type:type,x:s.x,y:s.y,i:i});}
-  const fl=Math.round((3+r.dist*.7)*d.cnt);
+  const fl=Math.round((2+r.dist*.5)*d.cnt);
   for(let i=0;i<fl&&r.air.length;i++){const s=pick(r.air);
    r.foes.push({type:'flyer',x:s.x,y:s.y,i:r.foes.length});}}
  r.built=true;renderRoomCanvas(r);return r;}
-function renderRoomCanvas(r){
- const bi=r.bi,W=RW*TILE,H=RH*TILE,o=mk(W,H),g=o.g,p=BIOMES[bi];
- const grid=r.grid,own=r.owner,atlas=getTiles(bi);
- const at=function(tx,ty){return(tx<0||ty<0||tx>=RW||ty>=RH)?'#':grid[ty][tx];};
- const solid=function(tx,ty){return solidChar(at(tx,ty));};
- const put=function(i,dx,dy){const c=cellRect(i);g.drawImage(atlas,c.sx,c.sy,TS,TS,dx,dy,TILE,TILE);};
- try{
-  for(let ty=0;ty<RH;ty++)for(let tx=0;tx<RW;tx++){
-   if(grid[ty][tx]!=='#'||own[ty][tx]>=0)continue;
-   let m=0;if(!solid(tx,ty-1))m|=1;if(!solid(tx+1,ty))m|=2;if(!solid(tx,ty+1))m|=4;if(!solid(tx-1,ty))m|=8;
-   put(m*2+(hash2(tx+r.seed%97,ty)%2),tx*TILE,ty*TILE);}
-  g.globalCompositeOperation='destination-out';
-  const RC=13;
-  for(let ty=0;ty<RH;ty++)for(let tx=0;tx<RW;tx++){
-   if(grid[ty][tx]!=='#'||own[ty][tx]>=0)continue;
-   const px=tx*TILE,py=ty*TILE;
-   const U=solid(tx,ty-1),D=solid(tx,ty+1),L=solid(tx-1,ty),Rt=solid(tx+1,ty);
-   if(!U&&!L){g.beginPath();g.moveTo(px,py);g.lineTo(px+RC,py);g.arc(px+RC,py+RC,RC,-Math.PI/2,Math.PI,true);g.closePath();g.fill();}
-   if(!U&&!Rt){g.beginPath();g.moveTo(px+TILE,py);g.lineTo(px+TILE,py+RC);g.arc(px+TILE-RC,py+RC,RC,0,-Math.PI/2,true);g.closePath();g.fill();}
-   if(!D&&!L){g.beginPath();g.moveTo(px,py+TILE);g.lineTo(px,py+TILE-RC);g.arc(px+RC,py+TILE-RC,RC,Math.PI,Math.PI/2,true);g.closePath();g.fill();}
-   if(!D&&!Rt){g.beginPath();g.moveTo(px+TILE,py+TILE);g.lineTo(px+TILE-RC,py+TILE);g.arc(px+TILE-RC,py+TILE-RC,RC,Math.PI/2,0,true);g.closePath();g.fill();}}
-  g.globalCompositeOperation='source-over';
-  const feats=r.feats||[];
-  for(let i=0;i<feats.length;i++){
-   try{paintFeature(g,feats[i],p);}catch(e){}}
-  for(let ty=0;ty<RH;ty++)for(let tx=0;tx<RW;tx++){
-   if(grid[ty][tx]!=='#'||own[ty][tx]>=0)continue;
-   const px=tx*TILE,py=ty*TILE;
-   const U=solid(tx,ty-1),D=solid(tx,ty+1),L=solid(tx-1,ty),Rt=solid(tx+1,ty);
-   if(!U)grassRun(g,px,py,TILE,p,tx*31+ty,!L,!Rt);
-   if(!L){g.fillStyle=PAL.ink;g.fillRect(px,py+(U?0:8),2.6,TILE-(U?0:8));
-    g.fillStyle=p.grass1;g.globalAlpha=.5;for(let y=py+10;y<py+TILE;y+=11)g.fillRect(px+2,y,3,6);g.globalAlpha=1;}
-   if(!Rt){g.fillStyle=PAL.ink;g.fillRect(px+TILE-2.6,py+(U?0:8),2.6,TILE-(U?0:8));
-    g.fillStyle=p.grass1;g.globalAlpha=.5;for(let y=py+14;y<py+TILE;y+=11)g.fillRect(px+TILE-5,y,3,6);g.globalAlpha=1;}
-   if(!D){g.fillStyle=PAL.ink;g.fillRect(px,py+TILE-2.6,TILE,2.6);
-    g.strokeStyle=p.soil3;g.lineWidth=2;
-    for(let i=0;i<3;i++){const x=px+6+i*10,l=5+hash2(tx+i,ty)%12;
-     g.beginPath();g.moveTo(x,py+TILE-2);g.quadraticCurveTo(x+3,py+TILE+l*.6,x-1,py+TILE+l);g.stroke();}}}
-  for(let ty=0;ty<RH;ty++)for(let tx=0;tx<RW;tx++){
-   const t=grid[ty][tx];if(own[ty][tx]>=0)continue;
-   const px=tx*TILE,py=ty*TILE,h=hash2(tx+r.seed%89,ty+r.seed%53);
-   if(t==='=')put(TIDX.plat+(h%3),px,py);
-   else if(t==='^')put(TIDX.spike+(h%2),px,py);
-   else if(t==='~')put(TIDX.vine+(h%2),px,py);
-   else if(t==='U')put(TIDX.up,px,py);}
-  for(let ty=2;ty<RH-2;ty++)for(let tx=2;tx<RW-2;tx++){
-   if(grid[ty][tx]!=='#'||own[ty][tx]>=0)continue;
-   if(solid(tx,ty-1)||grid[ty-1][tx]!=='.')continue;
-   const h=hash2(tx*7+r.seed%41,ty);
-   if(h%9===0)put(TIDX.deco+(h%6),tx*TILE,(ty-1)*TILE);
-   if(bi===0&&h%13===0&&!solid(tx,ty+1))put(TIDX.deco+5,tx*TILE,(ty+1)*TILE);}
- }catch(e){
-  g.globalCompositeOperation='source-over';g.globalAlpha=1;
-  g.fillStyle=p.soil2;g.fillRect(0,0,W,H);
-  for(let ty=0;ty<RH;ty++)for(let tx=0;tx<RW;tx++){
-   const t=grid[ty][tx];
-   if(t==='#'){g.fillStyle=p.soil1;g.fillRect(tx*TILE,ty*TILE,TILE,TILE);
-    if(!solid(tx,ty-1)){g.fillStyle=p.grass2;g.fillRect(tx*TILE,ty*TILE,TILE,7);}}
-   else if(t==='='){g.fillStyle=PAL.bark2;g.fillRect(tx*TILE,ty*TILE+4,TILE,10);}
-   else if(t==='^'){g.fillStyle=PAL.cream;g.fillRect(tx*TILE+4,ty*TILE+10,TILE-8,14);}
-   else if(t==='~'){g.fillStyle=p.grass2;g.fillRect(tx*TILE+13,ty*TILE,6,TILE);}
-   else if(t==='B'){g.fillStyle=PAL.cream;g.fillRect(tx*TILE+2,ty*TILE+8,TILE-4,14);}
-   else if(t==='U'){g.fillStyle='rgba(121,242,180,.2)';g.fillRect(tx*TILE,ty*TILE,TILE,TILE);}
-   else if(t==='G'){g.fillStyle='rgba(62,125,76,.6)';g.fillRect(tx*TILE,ty*TILE,TILE,TILE);}}
- }
- g.globalCompositeOperation='source-over';g.globalAlpha=1;
- r.canvas=o.c;
- if(world)for(const k in world.cells){const c=world.cells[k];
-  if(c!==r&&c.canvas){try{c.canvas.width=1;c.canvas.height=1;}catch(e){}c.canvas=null;}}
-       }
