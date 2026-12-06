@@ -1,11 +1,11 @@
-// www/js/core.js — константы, палитра, шум, звук по биомам, сохранение, ввод, плавающий джойстик
+// www/js/core.js — мир вырос до 128×96 тайлов (4096×3072): биом-лабиринт вместо квадрата.
 'use strict';
 
 let VW = 960;
 let VH = 540;
 const TILE = 32;
-const RW = 80;
-const RH = 48;
+const RW = 128;
+const RH = 96;
 const ART = 2;
 const MAXVW = 1440;
 const CH = 512;
@@ -95,7 +95,6 @@ function setQuality(q) {
   applyViewport();
 }
 
-/* ---------- случайность и шум ---------- */
 let SEED = 1;
 function srand(s) {
   SEED = (s >>> 0) || 1;
@@ -152,7 +151,6 @@ function fbm(x, y, per, sd, oct) {
   return v / norm;
 }
 
-/* ---------- рисование ---------- */
 function mk(w, h) {
   const W = Math.max(1, Math.min(4096, Math.round(isFinite(w) ? w : 1)));
   const H = Math.max(1, Math.min(4096, Math.round(isFinite(h) ? h : 1)));
@@ -237,7 +235,6 @@ function noisePat(key, per, oct, sd, lo, hi, grain) {
   return NPAT[key];
 }
 
-/* ---------- палитра ---------- */
 const PAL = {
   ink: '#16241d', ink2: '#24382c', ink3: '#3a5443',
   cream: '#f7f2e2', cream2: '#e8dfc6', cream3: '#cfc2a2',
@@ -280,7 +277,6 @@ function biomeOf(gy) {
   return gy > 0 ? 0 : (gy < 0 ? 2 : 1);
 }
 
-/* ---------- звук ---------- */
 const SCALES = [
   [196, 233, 262, 311, 349],
   [294, 330, 392, 440, 523],
@@ -482,7 +478,6 @@ function vibe(ms) {
   }
 }
 
-/* ---------- сохранение ---------- */
 const SKEY = 'shampignonus.save.v2';
 const OLDKEY = 'sporecloak.save.v1';
 const DEF = {
@@ -559,7 +554,6 @@ const UPG = [
   { id: 'luck', n: 'ЖАДНАЯ ГРИБНИЦА', d: '+25% собранных спор', max: 3, ic: 'spore', cost: function (l) { return 35 + l * 35; } }
 ];
 
-/* ---------- ввод ---------- */
 const BTN = { left: 0, right: 0, up: 0, down: 0, jump: 0, atk: 0, dash: 0, spec: 0 };
 const PREV = {};
 const EDGE = {};
@@ -622,7 +616,6 @@ function readEdges() {
   }
 }
 
-/* ---------- плавающий джойстик ---------- */
 const STK = {
   el: null, knob: null, zone: null, id: -1, cx: 0, cy: 0, r: 90, size: 180,
   restX: 0, restY: 0, on: false, fl: 0, ft: 0, fw: 0, fh: 0, lastW: 0, lastH: 0
