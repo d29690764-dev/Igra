@@ -503,8 +503,8 @@ for(i=0;i<LMP.length;i++)LAM.push({x:LMP[i][0],y:LMP[i][1],on:false,ph:i*1.7,pu:
 for(i=0;i<SPD.length;i++)SPO.push({x:SPD[i][0],y:SPD[i][1],got:false,ph:i*0.8});
 for(i=0;i<BNC.length;i++)BNS.push({x:BNC[i][0]*T,y:BNC[i][1]*T,sq:0});
 for(i=0;i<PLA.length;i++){PLA[i].b=0;PLA[i].v=0;PLA[i].c=0;}
-for(i=0;i<VIN.length;i++)for(var j=0;j<VIN[i].n;j++){var q=VIN[i].p[j];
-q.x=VIN[i].ax;q.y=VIN[i].ay+j*VIN[i].s;q.px=q.x;q.py=q.y;}
+for(i=0;i<VIN.length;i++)for(var j=0;j<VIN[i].n;j++){var vp=VIN[i].p[j];
+vp.x=VIN[i].ax;vp.y=VIN[i].ay+j*VIN[i].s;vp.px=vp.x;vp.py=vp.y;}
 amb();pl={x:FIR.x-10,y:FIR.y-42,px:FIR.x-10,py:FIR.y-42,w:20,h:42,vx:0,vy:0,fc:1,gr:false,co:0,
 jm:0,dt:0,dc:0,iv:0,hp:DIF[df].hp,mx:DIF[df].hp,an:0,at:0,ac:0,cb:0,ct:0,cl:false,cv:null,dp:0,hl:[],wl:0,ad:'s',wet:0};
 chk={x:FIR.x,y:FIR.y};tmr=0;dth=0;spc=0;chn=0;bch=0;ctm=0;wt=0;brt=0;fade=0;fz=0;shk=0;fls=0;
