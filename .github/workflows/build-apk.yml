@@ -1,4 +1,3 @@
-# .github/workflows/build-apk.yml
 name: Build Android APK
 
 on:
@@ -17,7 +16,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
       KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -67,7 +66,13 @@ jobs:
           fi
           if [ ! -x "$SM" ]; then
             echo "cmdline-tools не найдены - ставлю стабильную 12.0"
-            curl -fsSL -o /tmp/clt.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            for t in 1 2 3; do
+              if curl -fsSL --retry 3 --retry-delay 5 -o /tmp/clt.zip \
+                https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip; then
+                break
+              fi
+              echo "скачивание cmdline-tools не удалось, попытка $t"; sleep $((t*10))
+            done
             mkdir -p "$SDK/cmdline-tools"
             unzip -q /tmp/clt.zip -d /tmp/clt
             rm -rf "$SDK/cmdline-tools/latest"
@@ -94,7 +99,10 @@ jobs:
           [ -d "$SDK/platform-tools" ] || NEED="$NEED platform-tools"
           if [ -n "$NEED" ] && [ -n "$SM" ]; then
             echo "доустанавливаю:$NEED"
-            yes | "$SM" --sdk_root="$SDK" $NEED || echo "не вышло - Gradle попробует скачать сам"
+            for t in 1 2 3; do
+              if yes | "$SM" --sdk_root="$SDK" $NEED; then break; fi
+              echo "sdkmanager не справился, попытка $t"; sleep $((t*10))
+            done
           else
             echo "нужные пакеты уже на месте"
           fi
@@ -102,7 +110,13 @@ jobs:
           echo "--- build-tools ---"; ls "$SDK/build-tools" 2>/dev/null || true
 
       - name: Install deps
-        run: npm install --no-audit --no-fund
+        shell: bash
+        run: |
+          for t in 1 2 3; do
+            if npm install --no-audit --no-fund; then exit 0; fi
+            echo "npm install не удался, попытка $t"; sleep $((t*10))
+          done
+          echo "npm install так и не прошёл"; exit 1
 
       - name: Generate Android project
         shell: bash
@@ -127,6 +141,33 @@ jobs:
             echo "scripts/patch-android.mjs не найден - патч пропущен"
           fi
 
+      - name: Gradle — сеть, таймауты, повторы
+        shell: bash
+        run: |
+          P=android/gradle.properties
+          touch "$P"
+          grep -v -E '^(org\.gradle\.jvmargs|systemProp\.org\.gradle\.internal\.(http|repository))' "$P" > "$P.tmp" || true
+          mv "$P.tmp" "$P"
+          cat >> "$P" <<'EOF'
+          org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8
+          systemProp.org.gradle.internal.http.connectionTimeout=120000
+          systemProp.org.gradle.internal.http.socketTimeout=120000
+          systemProp.org.gradle.internal.repository.max.retries=5
+          systemProp.org.gradle.internal.repository.initial.backoff=1500
+          EOF
+          sed -i 's/^          //' "$P"
+          echo "--- gradle.properties ---"; cat "$P"
+
+      - name: Кэш Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('package.json', 'android/variables.gradle', 'android/build.gradle', 'android/app/build.gradle') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Build debug APK
         shell: bash
         run: |
@@ -134,9 +175,58 @@ jobs:
           "$JAVA_HOME/bin/java" -version 2>&1 | head -1
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace \
-            -Dorg.gradle.jvmargs=-Xmx2g \
-            -Pandroid.builder.sdkDownload=true
+          LOG="$GITHUB_WORKSPACE/gradle-build.log"
+          : > "$LOG"
+          OK=0
+          for A in 1 2 3; do
+            echo "::group::Gradle assembleDebug — попытка $A"
+            EXTRA=""
+            if [ "$A" -gt 1 ]; then EXTRA="--refresh-dependencies"; fi
+            if ./gradlew assembleDebug --no-daemon --stacktrace $EXTRA \
+              -Dorg.gradle.jvmargs=-Xmx2g \
+              -Dorg.gradle.internal.http.connectionTimeout=120000 \
+              -Dorg.gradle.internal.http.socketTimeout=120000 \
+              -Dorg.gradle.internal.repository.max.retries=5 \
+              -Dorg.gradle.internal.repository.initial.backoff=1500 \
+              -Pandroid.builder.sdkDownload=true >> "$LOG" 2>&1; then
+              OK=1
+              echo "сборка прошла с попытки $A"
+              echo "::endgroup::"
+              break
+            fi
+            echo "::endgroup::"
+            echo "=== попытка $A провалилась, корневые причины ==="
+            grep -n -m 30 -E "Could not (GET|HEAD|resolve|download|find)|Received status code|Connection (timed out|refused|reset)|No cached version|peer not authenticated|Temporary failure|Name or service not known|What went wrong" "$LOG" || tail -n 60 "$LOG"
+            echo "==============================================="
+            if [ "$A" -lt 3 ]; then
+              echo "жду $((A*20)) с и пробую снова"
+              sleep $((A*20))
+            fi
+          done
+          if [ "$OK" -ne 1 ]; then
+            {
+              echo "### Сборка APK не удалась"
+              echo ""
+              echo "Корневые причины из лога:"
+              echo '```'
+              grep -m 25 -E "Could not (GET|HEAD|resolve|download|find)|Received status code|Connection (timed out|refused|reset)|No cached version|What went wrong|Execution failed for task" "$LOG" || tail -n 40 "$LOG"
+              echo '```'
+              echo "Полный лог: артефакт **gradle-failure-log**."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "--- последние 200 строк лога ---"
+            tail -n 200 "$LOG"
+            exit 1
+          fi
+          tail -n 25 "$LOG"
+
+      - name: Лог Gradle при падении
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-failure-log
+          path: gradle-build.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -161,11 +251,26 @@ jobs:
           export JAVA_HOME="${JAVA_HOME_21_X64:-$JAVA_HOME}"
           echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
           cd android
-          ./gradlew assembleRelease --no-daemon \
-            -Pandroid.injected.signing.store.file="$PWD/app/release.keystore" \
-            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          LOG="$GITHUB_WORKSPACE/gradle-release.log"
+          : > "$LOG"
+          OK=0
+          for A in 1 2; do
+            if ./gradlew assembleRelease --no-daemon --stacktrace \
+              -Dorg.gradle.internal.http.connectionTimeout=120000 \
+              -Dorg.gradle.internal.http.socketTimeout=120000 \
+              -Dorg.gradle.internal.repository.max.retries=5 \
+              -Pandroid.injected.signing.store.file="$PWD/app/release.keystore" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASSWORD" >> "$LOG" 2>&1; then
+              OK=1; break
+            fi
+            echo "release: попытка $A провалилась"
+            grep -n -m 20 -E "Could not|Received status code|Connection|What went wrong" "$LOG" || tail -n 40 "$LOG"
+            [ "$A" -lt 2 ] && sleep 20
+          done
+          if [ "$OK" -ne 1 ]; then tail -n 120 "$LOG"; exit 1; fi
+          tail -n 15 "$LOG"
 
       - name: Upload release APK
         if: ${{ env.KEYSTORE_BASE64 != '' }}
