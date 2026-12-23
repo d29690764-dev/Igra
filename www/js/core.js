@@ -609,9 +609,11 @@ window.addEventListener('blur', function () {
   stickRelease();
 });
 
+const TAP = {};
 function readEdges() {
   for (const k in BTN) {
-    EDGE[k] = BTN[k] && !PREV[k] ? 1 : 0;
+    EDGE[k] = TAP[k] || (BTN[k] && !PREV[k]) ? 1 : 0;
+    TAP[k] = 0;
     PREV[k] = BTN[k];
   }
 }
@@ -707,10 +709,10 @@ function padGeom() {
 }
 
 function stickSet(dx, dy) {
-  BTN.left = dx < -0.26 ? 1 : 0;
-  BTN.right = dx > 0.26 ? 1 : 0;
-  BTN.up = dy < -0.38 ? 1 : 0;
-  BTN.down = dy > 0.38 ? 1 : 0;
+  BTN.left = dx < (BTN.left ? -0.12 : -0.22) ? 1 : 0;
+  BTN.right = dx > (BTN.right ? 0.12 : 0.22) ? 1 : 0;
+  BTN.up = dy < (BTN.up ? -0.36 : -0.5) ? 1 : 0;
+  BTN.down = dy > (BTN.down ? 0.42 : 0.58) ? 1 : 0;
   if (STK.knob) {
     const kx = (dx * STK.r * 0.56).toFixed(1);
     const ky = (dy * STK.r * 0.56).toFixed(1);
@@ -812,6 +814,8 @@ function stickInit() {
       aInit();
       aResume();
       BTN[key] = 1;
+      TAP[key] = 1;
+      try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) {}
       el.classList.add('on');
       try { el.setPointerCapture(e.pointerId); } catch (err) {}
       e.preventDefault();
