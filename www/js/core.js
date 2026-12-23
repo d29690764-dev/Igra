@@ -248,28 +248,28 @@ const PAL = {
 
 const BIOMES = [
   {
-    id: 'roots', skyTop: '#0b1614', skyBot: '#173229', sun: '#2f6b52',
-    far: '#1a352d', mid: '#22443a', near: '#2b5145', fore: '#0e1f1a',
-    soil1: '#4a3f2e', soil2: '#241d16', soil3: '#63553d',
-    grass1: '#2f6b45', grass2: '#3f8a55', grass3: '#63b473',
-    accent: '#79f2b4', fog: '#1d3b33', light: 0.62, ray: 0.10,
-    pollen: '#79f2b4', sky2: '#12261f'
+    id: 'roots', skyTop: '#160c24', skyBot: '#4a1f3a', sun: '#a3425a',
+    far: '#371b38', mid: '#48213c', near: '#5a2a40', fore: '#1c0e1a',
+    soil1: '#553034', soil2: '#24141c', soil3: '#74463f',
+    grass1: '#7a3a46', grass2: '#b0544c', grass3: '#e08a5c',
+    accent: '#ffb05c', fog: '#3d1c36', light: 0.62, ray: 0.10,
+    pollen: '#ffb86a', sky2: '#2c1230'
   },
   {
-    id: 'under', skyTop: '#b9d7de', skyBot: '#ece5cb', sun: '#fff2c6',
-    far: '#a3bfa8', mid: '#719c74', near: '#4b7c56', fore: '#2c563a',
-    soil1: '#7a6244', soil2: '#42352a', soil3: '#9c8158',
-    grass1: '#3e7d4c', grass2: '#5fa85c', grass3: '#8ccb78',
-    accent: '#a8e06a', fog: '#d3e2d0', light: 1, ray: 0.20,
-    pollen: '#f7f2e2', sky2: '#d8e6d4'
+    id: 'under', skyTop: '#e8825a', skyBot: '#ffd98a', sun: '#fff0b8',
+    far: '#d9936a', mid: '#a8634e', near: '#6b3a38', fore: '#4a2830',
+    soil1: '#8a5234', soil2: '#3f2420', soil3: '#b87a48',
+    grass1: '#9a6a24', grass2: '#d09a34', grass3: '#f2ca5c',
+    accent: '#ffd166', fog: '#ffc98f', light: 1, ray: 0.26,
+    pollen: '#ffe29a', sky2: '#f7a862'
   },
   {
-    id: 'canopy', skyTop: '#a4d6ef', skyBot: '#f6f1d9', sun: '#fff8d6',
-    far: '#c2dac7', mid: '#96c390', near: '#6da669', fore: '#4a8b54',
-    soil1: '#8b7350', soil2: '#53422f', soil3: '#ad9268',
-    grass1: '#57994f', grass2: '#7fc46a', grass3: '#b6e08c',
-    accent: '#ffd479', fog: '#eaf5e4', light: 1.18, ray: 0.30,
-    pollen: '#fff3c4', sky2: '#cfe9f2'
+    id: 'canopy', skyTop: '#4b3f72', skyBot: '#f29a6b', sun: '#ffc27a',
+    far: '#a86a7c', mid: '#6a4560', near: '#46293a', fore: '#35202c',
+    soil1: '#7a4e3e', soil2: '#3a2327', soil3: '#a8705a',
+    grass1: '#8a6a2c', grass2: '#b7a23e', grass3: '#e3c862',
+    accent: '#ffc27a', fog: '#f2a98a', light: 1.18, ray: 0.26,
+    pollen: '#ffb45e', sky2: '#e77f78'
   }
 ];
 
