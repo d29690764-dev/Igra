@@ -420,7 +420,32 @@ function foePose(f){
   sy=1+st*0.08;sx=1-st*0.06;}
  if(land>=0&&land<12){const k=1-land/12;sx=1+0.22*k;sy=1-0.2*k;}
  if(f.flash>0){sx*=1.12;sy*=0.88;}
+ if(f.tele>0){sx*=1.14;sy*=0.82;return[sx,sy,Math.sin(tickN*1.3)*0.12];}
  return[sx,sy,clamp(vx*0.04,-0.16,0.16)];}
+function drawTitle(){
+ const W=VW,H=VH,t=tickN,g=ctx,sky=g.createLinearGradient(0,0,0,H);
+ sky.addColorStop(0,'#2b1b4e');sky.addColorStop(0.45,'#9a4a7a');sky.addColorStop(0.75,'#f07a5a');sky.addColorStop(1,'#ffd07a');
+ g.fillStyle=sky;g.fillRect(0,0,W,H);
+ const sun=g.createRadialGradient(W*.66,H*.6,0,W*.66,H*.6,H*.6);
+ sun.addColorStop(0,'#fff6c8');sun.addColorStop(0.16,'#ffd98a');sun.addColorStop(0.18,'rgba(255,190,110,.55)');sun.addColorStop(1,'rgba(255,150,110,0)');
+ g.fillStyle=sun;g.fillRect(0,0,W,H);
+ const hill=function(y,a,col,ph){g.fillStyle=col;g.beginPath();g.moveTo(0,H);
+  for(let x=0;x<=W+20;x+=20)g.lineTo(x,H*y+Math.sin(x*.009+ph)*a+Math.sin(x*.023+ph*2)*a*.4);g.lineTo(W,H);g.fill();};
+ hill(.68,26,'#a8577a',1);
+ lushShroom(g,W*.52,H*.84,H*.32,H*.07,'#8a4a80','#b8607a',.35,false);
+ lushShroom(g,W*.9,H*.86,H*.5,H*.12,'#c2567a','#a8577a',.3,false);
+ hill(.76,22,'#6e3562',3);
+ lushShroom(g,W*.08,H*.98,H*.66,H*.24,'#e0763c','#6e3562',.12,true);
+ lushShroom(g,W*.3,H*.9,H*.26,H*.09,'#e8b04a','#6e3562',.1,true);
+ hill(.86,16,'#3d1c40',5);
+ const hx=W*.74,hy=H*.9;
+ g.fillStyle='#24102a';ell(g,hx,hy+H*.16,H*.42,H*.17);g.fill();
+ blit(HERO,'idle'+(Math.floor(t/9)%8),hx-88,hy-228,176,232,true);
+ lushLeaves(g,W*.02,0,150,70,['#c2643a','#e39a45','#7a2f4a'],7,110);
+ lushLeaves(g,W*.98,0,170,80,['#c2643a','#e39a45','#7a2f4a'],19,120);
+ for(let i=0;i<30;i++){const h=hash2(i,57),x=(h%1600+t*.3+Math.sin(t*.02+i)*20)%(W+20)-10,y=((h>>>9)%900+t*(i%2?0.35:-0.2)+90000)%H;
+  g.globalAlpha=.5+Math.sin(t*.05+i)*.4;g.fillStyle=i%2?'#ffb45e':'#fff0b0';ell(g,x,y,i%2?5:2,2);g.fill();}
+ g.globalAlpha=1;}
 function drawHeroSprite(p,ghost){
  if(!HERO)return;
  const px=ix(p),py=iy(p),w=44,h=58,x=px+p.w/2-w/2,y=py+p.h-h+2;
@@ -905,6 +930,7 @@ function render(){
  ctx.setTransform(k,0,0,k,0,0);ctx.globalAlpha=1;ctx.imageSmoothingEnabled=true;
  ctx.fillStyle='#1c0f1a';ctx.fillRect(0,0,VW,VH);
  safe(eventAudio);
+ if(mode==='title'){safe(drawTitle);safe(updatePadFade);return;}
  if(overlay==='map'&&mode==='play'){safe(drawMapScreen);drawDiag();safe(updatePadFade);return;}
  if(room&&room.chunks)safe(function(){pumpBakes(room,PERF.level>0?2.5:4);});
  safe(drawBG);
