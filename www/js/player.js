@@ -147,7 +147,7 @@ function updPlayer(){
    if(ax!==0&&p.wallT<=0)p.vx+=ax*a;
    else if(p.ground)p.vx*=1-FRIC;else p.vx*=1-AIRF;
    p.vx=clamp(p.vx,-RUN,RUN);
-   p.vy+=GRAV;
+   p.vy+=GRAV*(BTN.jump&&Math.abs(p.vy)<2.6?0.6:(p.vy>0?1.12:1));
    if(tileAtPx(vcx,p.y+p.h*.6)==='U'){
     p.vy=lerp(p.vy,-7,.22);p.dj=false;p.airDash=false;
     if(rnd()<.28)spawnPart(vcx+ri(-10,10),p.y+p.h,(rnd()-.5)*.6,-1.4,22,PAL.glow,2.5,-.04);}
@@ -156,7 +156,7 @@ function updPlayer(){
    if(!p.ground&&p.wall!==0&&ax===p.wall&&p.vy>0){
     p.vy=Math.min(p.vy,3.1);p.wallSlide=true;
     if(rnd()<.22)dust(p.x+(p.wall>0?p.w:0),p.y+p.h*.55,1);}
-   if(EDGE.jump)p.buf=7;
+   if(EDGE.jump)p.buf=10;
    if(p.buf>0)p.buf--;if(p.coyote>0)p.coyote--;
    if(p.buf>0){
     const footTx=Math.floor(vcx/TILE),footTy=Math.floor((p.y+p.h+1)/TILE);
@@ -198,7 +198,7 @@ function updPlayer(){
  if(p.ground){
   if(!wasG){dust(p.x+p.w/2,p.y+p.h,wasVy>9?7:4);
    if(wasVy>7.5){p.landT=9;shake=Math.max(shake,1.6);}}
-  p.coyote=6;p.dj=false;p.airDash=false;
+  p.coyote=8;p.dj=false;p.airDash=false;
   if(p.bounce&&p.bounceCd<=0){p.vy=-19.2;p.ground=false;p.bounceCd=9;p.landT=0;SFX.bounce();
    const btx=Math.floor((p.x+p.w/2)/TILE);
    for(let i=0;i<room.bouncers.length;i++)if(room.bouncers[i].tx===btx)room.bouncers[i].sq=9;
