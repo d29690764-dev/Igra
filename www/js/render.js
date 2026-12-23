@@ -88,7 +88,7 @@ function rayStrip(){
  if(RAY&&RAYH===VH)return RAY;
  const o=mk(300,VH),g=o.g;
  const rg=g.createLinearGradient(0,0,170,VH);
- rg.addColorStop(0,'rgba(255,246,208,.5)');rg.addColorStop(1,'rgba(255,246,208,0)');
+ rg.addColorStop(0,'rgba(255,214,160,.5)');rg.addColorStop(1,'rgba(255,214,160,0)');
  g.fillStyle=rg;g.beginPath();g.moveTo(0,0);g.lineTo(84,0);g.lineTo(236,VH);g.lineTo(112,VH);g.closePath();g.fill();
  RAY=o.c;RAYH=VH;return RAY;}
 function vigCanvas(bi){
@@ -96,10 +96,10 @@ function vigCanvas(bi){
  if(VIG&&VIGK===k)return VIG;
  const o=mk(VW,VH),g=o.g;
  const fg=g.createLinearGradient(0,VH-110,0,VH);
- fg.addColorStop(0,'rgba(0,0,0,0)');fg.addColorStop(1,bi===0?'rgba(8,20,17,.5)':'rgba(30,52,38,.26)');
+ fg.addColorStop(0,'rgba(0,0,0,0)');fg.addColorStop(1,bi===0?'rgba(22,8,24,.5)':'rgba(52,24,40,.28)');
  g.fillStyle=fg;g.fillRect(0,VH-110,VW,110);
  const vg=g.createRadialGradient(VW/2,VH/2,Math.min(VW,VH)*.36,VW/2,VH/2,Math.max(VW,VH)*.70);
- vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,bi===0?'rgba(4,10,9,.66)':'rgba(16,30,24,.40)');
+ vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,bi===0?'rgba(14,4,18,.66)':'rgba(44,16,34,.40)');
  g.fillStyle=vg;g.fillRect(0,0,VW,VH);
  VIG=o.c;VIGK=k;return VIG;}
 function dangerCanvas(){
@@ -135,6 +135,32 @@ function renderRoomCanvas(r){
 function chunkVisible(r,i,cx,cy){
  const cc=i%r.ccols,cr=(i/r.ccols)|0,x=cc*CH,y=cr*CH;
  return !(x+CH<cx-CH||x>cx+VW+CH||y+CH<cy-CH||y>cy+VH+CH);}
+function decorateChunk(g,r,p,tx0,tx1,ty0,ty1){
+ const grid=r.grid,own=r.owner;
+ for(let ty=Math.max(1,ty0-2);ty<=Math.min(RH-3,ty1+2);ty++)for(let tx=Math.max(1,tx0-1);tx<=Math.min(RW-2,tx1+1);tx++){
+  if(grid[ty][tx]!=='#'||own[ty][tx]>=0)continue;
+  const h=hash2(tx*17+r.seed%61,ty*5),px=tx*TILE+6+h%20;
+  if(grid[ty-1][tx]==='.'&&h%3===0){const py=ty*TILE+3;
+   for(let i=0;i<3;i++){const x=px+(i-1)*7,y=py-7-((h>>>(i+3))%11);
+    g.strokeStyle=p.grass2;g.lineWidth=1.6;g.beginPath();g.moveTo(px,py);g.quadraticCurveTo(x,py-5,x,y);g.stroke();
+    g.fillStyle=p.caps[(h+i)%3];ell(g,x,y,3.6,3);g.fill();
+    g.fillStyle=PAL.cream;ell(g,x,y,1.3,1.2);g.fill();}}
+  if(grid[ty+1][tx]==='.'&&grid[ty+2][tx]==='.'&&h%4===1){const py=(ty+1)*TILE-2,L=18+h%28;
+   g.strokeStyle=p.soil3;g.lineWidth=2;g.beginPath();g.moveTo(px,py);g.quadraticCurveTo(px+9,py+L*.6,px,py+L);g.stroke();
+   lushLeaves(g,px+2,py+L*.6,8,L*.45,p.leaves,h,9);}}}
+function drawAmbient(cx,cy){
+ if(!room||PERF.level>1)return;
+ const bi=room.bi,p=BIOMES[bi],n=PERF.level>0?18:38,W=VW+40,H=VH+40;
+ const vy=bi===2?0.7:(bi===0?-0.3:0.45),vx=bi===0?0:-0.35;
+ ctx.save();
+ for(let i=0;i<n;i++){const h=hash2(i,91),par=0.45+(i%4)*0.15;
+  let x=(h%1700+tickN*vx-cx*par+Math.sin(tickN*.02+i)*28)%W,y=((h>>>9)%1100+tickN*vy*(1+(i%3)*.3)-cy*par)%H;
+  if(x<0)x+=W;if(y<0)y+=H;x-=20;y-=20;
+  if(bi>0){ctx.globalAlpha=.85;ctx.fillStyle=p.leaves[i%2];
+   ctx.beginPath();ctx.ellipse(x,y,6,2.8,Math.sin(tickN*.04+i)*1.6,0,TAU);ctx.fill();}
+  else{const a=.5+Math.sin(tickN*.05+i)*.35;ctx.fillStyle=p.pollen;
+   ctx.globalAlpha=a*.25;ell(ctx,x,y,6,6);ctx.fill();ctx.globalAlpha=a;ell(ctx,x,y,1.8,1.8);ctx.fill();}}
+ ctx.restore();}
 function bakeChunk(r,i){
  const cc=i%r.ccols,cr=(i/r.ccols)|0,x0=cc*CH,y0=cr*CH;
  const w=Math.min(CH,RW*TILE-x0),h=Math.min(CH,RH*TILE-y0);
@@ -203,6 +229,7 @@ function bakeChunk(r,i){
    if(solid(tx,ty-1)||grid[ty-1][tx]!=='.')continue;
    const hh=hash2(tx*7+r.seed%41,ty);
    if(hh%9===0)put(TIDX.deco+(hh%6),tx*TILE,(ty-1)*TILE);}
+  decorateChunk(g,r,p,tx0,tx1,ty0,ty1);
  }catch(e){note(e);}
  try{
   g.setTransform(1,0,0,1,0,0);
@@ -250,7 +277,7 @@ function drawTerrain(r,cx,cy,k,ox,oy){
     else if(t==='B'){ctx.fillStyle=PAL.cream;ctx.fillRect(px+2,py+Math.round(8*k),s-4,Math.round(14*k));}}}}}
 function drawStrip(img,par,W,H,cx,cy){
  if(!img)return;
- const oy=-(H-VH)-30-cy*par*.30;
+ const t=clamp(cy/Math.max(1,RH*TILE-VH),0,1),oy=-(H-VH)*(1-(1-t)*par);
  let x=-((cx*par)%W);if(x>0)x-=W;
  for(;x<VW;x+=W)ctx.drawImage(img,Math.round(x),Math.round(oy),W,H);}
 function drawBG(){const bi=room?room.bi:1,p=BIOMES[bi],B=getBG(bi),cx=camIX(),cy=camIY();
@@ -757,6 +784,8 @@ function drawWorld(k){
  if(!room.chunks)renderRoomCanvas(room);
  ctx.setTransform(1,0,0,1,0,0);
  safe(function(){drawTerrain(room,cx,cy,k,ox,oy);});
+ ctx.setTransform(k,0,0,k,0,0);
+ safe(function(){drawAmbient(cx,cy);});
  ctx.setTransform(k,0,0,k,ox,oy);
  safe(function(){
   for(let i=0;i<room.bouncers.length;i++)drawBouncer(room.bouncers[i]);
@@ -844,7 +873,7 @@ function render(){
  PERF.last=now;
  const k=num(cv.width/VW,1)||1;
  ctx.setTransform(k,0,0,k,0,0);ctx.globalAlpha=1;ctx.imageSmoothingEnabled=true;
- ctx.fillStyle='#0d1a18';ctx.fillRect(0,0,VW,VH);
+ ctx.fillStyle='#1c0f1a';ctx.fillRect(0,0,VW,VH);
  safe(eventAudio);
  if(overlay==='map'&&mode==='play'){safe(drawMapScreen);drawDiag();safe(updatePadFade);return;}
  if(room&&room.chunks)safe(function(){pumpBakes(room,PERF.level>0?2.5:4);});
