@@ -241,16 +241,19 @@ function bakeChunk(r,i){
 function pumpBakes(r,budget){
  if(!r||!r.chunks)return;
  const t0=performance.now(),cx=camIX(),cy=camIY();
+ const fresh=!r.chunks.some(Boolean);
+ const bake=function(i){try{bakeChunk(r,i);}catch(e){note(e);r.chunks[i]={c:null,empty:true};}};
  let done=0;
  for(let i=0;i<r.chunks.length;i++){
   if(r.chunks[i]||!chunkVisible(r,i,cx,cy))continue;
-  try{bakeChunk(r,i);}catch(e){note(e);r.chunks[i]={c:null,empty:true};}
-  done++;
-  if(performance.now()-t0>budget)break;}
- if(done===0)for(let i=0;i<r.chunks.length;i++){
-  if(r.chunks[i]||!chunkVisible(r,i,cx,cy))continue;
-  try{bakeChunk(r,i);}catch(e){note(e);r.chunks[i]={c:null,empty:true};}
-  break;}}
+  bake(i);done++;
+  if(!fresh&&performance.now()-t0>budget)break;}
+ if(done||PERF.avg>20||tickN%6)return;
+ const M=384;
+ for(let i=0;i<r.chunks.length;i++){
+  if(r.chunks[i])continue;
+  const x=(i%r.ccols)*CH,y=((i/r.ccols)|0)*CH;
+  if(x<cx+VW+M&&x+CH>cx-M&&y<cy+VH+M&&y+CH>cy-M){bake(i);break;}}}
 function drawTerrain(r,cx,cy,k,ox,oy){
  const cols=r.ccols,rows=r.crows;
  const c0=Math.max(0,Math.floor(cx/CH)),c1=Math.min(cols-1,Math.floor((cx+VW)/CH));
@@ -396,11 +399,35 @@ function drawShadows(list){
   if(!isFinite(s[0])||!isFinite(s[1])||!isFinite(s[2]))continue;
   ctx.moveTo(s[0]+s[2],s[1]);ctx.ellipse(s[0],s[1],Math.max(.5,s[2]),Math.max(.2,s[2]*.28),0,0,TAU);}
  ctx.fill();ctx.restore();}
+function posed(fx,fy,sx,sy,rot,fn){
+ ctx.save();ctx.translate(fx,fy);ctx.rotate(rot);ctx.scale(sx,sy);ctx.translate(-fx,-fy);fn();ctx.restore();}
+function heroPose(p){
+ let sx=1,sy=1;const vx=num(p.vx,0),vy=num(p.vy,0);
+ if(p.dashT>0){sx=1.18;sy=0.86;}
+ else if(p.landT>0){const k=Math.min(1,p.landT/8);sx=1+0.18*k;sy=1-0.16*k;}
+ else if(!p.ground&&!p.climb){sy=1+Math.min(0.14,Math.abs(vy)*0.012);sx=1/sy;}
+ else if(Math.abs(vx)<0.3){sy=1+Math.sin(tickN*0.06)*0.018;}
+ return[sx,sy,p.climb?0:clamp(vx*0.022,-0.11,0.11)];}
+function foePose(f){
+ if(f.ph===undefined)f.ph=Math.random()*TAU;
+ const vx=num(f.vx,0),vy=num(f.vy,0),av=Math.abs(vy);
+ if(av>3)f.fall=true;
+ else if(f.fall&&av<0.5){f.fall=false;f.landAt=tickN;}
+ let sx=1,sy=1+Math.sin(tickN*0.08+f.ph)*0.035;
+ const land=tickN-num(f.landAt,-99);
+ if(av>1){sy=1+Math.min(0.2,av*0.022);sx=1/sy;}
+ else if(Math.abs(vx)>0.2){const st=Math.sin(tickN*Math.min(0.5,0.16+Math.abs(vx)*0.1)+f.ph);
+  sy=1+st*0.08;sx=1-st*0.06;}
+ if(land>=0&&land<12){const k=1-land/12;sx=1+0.22*k;sy=1-0.2*k;}
+ if(f.flash>0){sx*=1.12;sy*=0.88;}
+ return[sx,sy,clamp(vx*0.04,-0.16,0.16)];}
 function drawHeroSprite(p,ghost){
  if(!HERO)return;
  const px=ix(p),py=iy(p),w=44,h=58,x=px+p.w/2-w/2,y=py+p.h-h+2;
  if(!ghost&&p.inv>0&&p.hurtT<=0&&Math.floor(tickN/3)%2===0)return;
- blit(HERO,ghost?'dash0':heroFrameName(p),x,y,w,h,p.face<0,ghost?.32:1);}
+ const q=ghost?[1,1,0]:heroPose(p);
+ posed(px+p.w/2,py+p.h,q[0],q[1],q[2],function(){
+  blit(HERO,ghost?'dash0':heroFrameName(p),x,y,w,h,p.face<0,ghost?0.32:1);});}
 function drawChainBadge(){
  if(!run||!player)return;
  const n=run.chain;
@@ -568,10 +595,13 @@ function drawFoeSprite(f){
  ctx.save();ctx.globalAlpha=.55;ctx.strokeStyle=f.elite?PAL.gold:'rgba(200,255,226,.75)';
  ctx.lineWidth=2;ctx.beginPath();
  ctx.ellipse(px+f.w/2,py+f.h+1,f.w*.44,4.5,0,0,TAU);ctx.stroke();ctx.restore();
- if(FOES_OUT)blit(FOES_OUT,nm,x-2.2,y-4.4,w+4.4,h+4.4,f.face<0,f.elite?.72:.55);
- blit(FOES,nm,x,y,w,h,f.face<0);
- if(f.flash>0){ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.85;
-  blit(FOES,nm,x,y,w,h,f.face<0);ctx.restore();}
+ const q=foePose(f);
+ posed(px+f.w/2,py+f.h,q[0],q[1],q[2],function(){
+  if(FOES_OUT)blit(FOES_OUT,nm,x-2.2,y-4.4,w+4.4,h+4.4,f.face<0,f.elite?.72:.55);
+  blit(FOES,nm,x,y,w,h,f.face<0);
+  if(f.flash>0){ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.85;
+   blit(FOES,nm,x,y,w,h,f.face<0);ctx.restore();}
+ });
  const ax=px+f.w/2+f.face*(f.w*.5+9),ay=py+f.h*.34;
  ctx.save();ctx.globalAlpha=.5+f.agro*.4;
  arrowHead(ax,ay,f.face>0?0:Math.PI,5.5,f.elite?PAL.gold:PAL.leaf);ctx.restore();
