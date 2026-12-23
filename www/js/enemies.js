@@ -161,12 +161,17 @@ function updFoes(){const p=player,pcx=p.x+p.w/2,pcy=p.y+p.h/2;ensureRun();
   if(f.type==='crawler'){
    const near=dd<150&&Math.abs(cy-pcy)<40;
    f.vx=f.face*(near?2.3:1.15)*(f.elite?1.2:1);f.vy+=GRAV;
+   if(f.tele>0){f.vx=0;if(--f.tele===0){f.vx=f.face*5;f.vy=-6;f.leap=true;f.cd=90;}}
+   else if(f.leap)f.vx=f.face*5;
+   else if(f.cd>0)f.cd--;
+   else if(near&&f.ground&&(pcx-cx)*f.face>0){f.tele=22;}
    f.wall=moveX(f);if(f.wall)f.face=-f.wall;f.ground=moveY(f)===1;
-   if(f.ground){const ax2=Math.floor((f.x+(f.face>0?f.w+4:-4))/TILE),ay=Math.floor((f.y+f.h+4)/TILE),c=tchar(ax2,ay);
+   if(f.ground)f.leap=false;
+   if(f.ground&&!f.tele){const ax2=Math.floor((f.x+(f.face>0?f.w+4:-4))/TILE),ay=Math.floor((f.y+f.h+4)/TILE),c=tchar(ax2,ay);
     if(c!=='#'&&c!=='='&&c!=='B')f.face=-f.face;}}
   else if(f.type==='hopper'){f.vy+=GRAV;
    if(f.ground){f.vx*=.8;f.tt++;
-    if(f.tt>(f.elite?44:56)){f.tt=0;f.face=pcx<cx?-1:1;f.vy=-9.4;f.vx=f.face*3.0;f.ground=false;
+    if(f.tt>(f.elite?44:56)){f.tt=0;f.face=pcx<cx?-1:1;f.vy=-9.4;f.vx=f.face*clamp(Math.abs(pcx-cx)/22,2,4.4);f.ground=false;
      dust(cx,f.y+f.h,5);SFX.wall();}}
    f.wall=moveX(f);if(f.wall)f.vx=0;
    const g2=moveY(f);if(g2===1&&!f.ground)dust(cx,f.y+f.h,4);f.ground=g2===1;
@@ -174,7 +179,7 @@ function updFoes(){const p=player,pcx=p.x+p.w/2,pcy=p.y+p.h/2;ensureRun();
   else if(f.type==='spitter'){f.vy+=GRAV;moveY(f);f.face=pcx<cx?-1:1;f.tt++;
    if(dd<360&&f.tt>(f.elite?96:124)){f.tt=0;f.st=34;}
    if(f.st>0){f.st--;if(f.st===0){const n=(f.elite?2:1)+(run.depth>2?1:0);
-    for(let k=0;k<n;k++)foeShoot(f,pcx+ri(-24,24),pcy-20,2.0,.9);burst(cx,f.y+6,7,PAL.spore,1.4);}}}
+    for(let k=0;k<n;k++)foeShoot(f,pcx+p.vx*16+ri(-18,18),pcy-20,2.0,.9);burst(cx,f.y+6,7,PAL.spore,1.4);}}}
   else if(f.type==='brute'){f.vy+=GRAV;
    if(f.st===0){f.face=pcx<cx?-1:1;f.vx=f.face*.8;
     if(dd<230&&Math.abs(cy-pcy)<90){f.st=1;f.tt=f.elite?38:48;f.vx=0;SFX.stumpWind();}}
@@ -191,7 +196,8 @@ function updFoes(){const p=player,pcx=p.x+p.w/2,pcy=p.y+p.h/2;ensureRun();
      f.tt++;if(dd<320&&f.tt>(f.elite?86:112)){f.tt=0;f.st=1;f.tt2=30;webShoot(f,pcx,pcy);}}
     else{f.tt2--;f.vx*=.9;f.vy*=.9;if(f.tt2<=0)f.st=0;}}
    else if(f.st===0){f.vx=lerp(f.vx,sgn(pcx-cx)*1.0,.03);f.vy=lerp(f.vy,sgn(pcy-34-cy)*.75+bob,.04);
-    if(dd<150&&f.t>66){f.st=1;f.tt=34;const d=Math.max(1,dd);f.vx=(pcx-cx)/d*4.2;f.vy=(pcy-cy)/d*4.2;}}
+    if(dd<150&&f.t>66){f.st=2;f.tele=22;}}
+   else if(f.st===2){f.vx*=.8;f.vy*=.8;if(--f.tele<=0){f.st=1;f.tt=34;const d=Math.max(1,dd);f.vx=(pcx-cx)/d*4.8;f.vy=(pcy-cy)/d*4.8;}}
    else{f.tt--;if(f.tt<=0){f.st=0;f.t=0;f.vx*=.3;f.vy*=.3;}}
    f.face=f.vx<0?-1:1;if(moveX(f))f.vx*=-.5;if(moveY(f))f.vy*=-.5;}
   if(f.y>RH*TILE+60){f.dead=true;continue;}
