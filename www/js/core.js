@@ -630,9 +630,9 @@ function stickStyle() {
   s.id = 'stickStyle';
   s.textContent = [
     '.ov,.tb,#dlg,#pad #stick,#pad #acts .ab,.panel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}',
-    '.ov{background:rgba(7,16,13,.82)!important;background-image:repeating-linear-gradient(45deg,rgba(121,242,180,.045) 0 2px,transparent 2px 5px),radial-gradient(120% 90% at 50% 0%,rgba(62,125,76,.20),rgba(7,16,13,.88) 70%)!important}',
+    '.ov{background:rgba(36,12,32,.82)!important;background-image:repeating-linear-gradient(45deg,rgba(121,242,180,.045) 0 2px,transparent 2px 5px),radial-gradient(120% 90% at 50% 0%,rgba(62,125,76,.20),rgba(36,12,32,.88) 70%)!important}',
     '.ov.clear{background:none!important;background-image:none!important}',
-    '#ovTitle{background:none!important;background-image:linear-gradient(90deg,rgba(7,16,13,.86) 0%,rgba(7,16,13,.5) 46%,rgba(7,16,13,0) 78%)!important}',
+    '#ovTitle{background:none!important;background-image:linear-gradient(90deg,rgba(36,12,32,.86) 0%,rgba(36,12,32,.5) 46%,rgba(36,12,32,0) 78%)!important}',
     '.tb{background:linear-gradient(180deg,rgba(22,40,31,.94),rgba(11,22,18,.94))!important}',
     '#dlg{background:linear-gradient(160deg,rgba(22,40,31,.97),rgba(11,22,18,.97))!important}',
     '#pad #acts .ab{background:linear-gradient(180deg,rgba(20,36,28,.74),rgba(10,20,17,.74))!important}',
