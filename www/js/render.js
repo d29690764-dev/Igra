@@ -240,20 +240,14 @@ function bakeChunk(r,i){
  r.chunks[i]={c:o.c,x:x0,y:y0,w:w,h:h};}
 function pumpBakes(r,budget){
  if(!r||!r.chunks)return;
- const t0=performance.now(),cx=camIX(),cy=camIY();
+ const cx=camIX(),cy=camIY();
  const fresh=!r.chunks.some(Boolean);
  const bake=function(i){try{bakeChunk(r,i);}catch(e){note(e);r.chunks[i]={c:null,empty:true};}};
- let done=0;
+ /* при входе готовится всё рядом с экраном, на ходу не больше одного куска за кадр */
  for(let i=0;i<r.chunks.length;i++){
   if(r.chunks[i]||!chunkVisible(r,i,cx,cy))continue;
-  bake(i);done++;
-  if(!fresh&&performance.now()-t0>budget)break;}
- if(done||PERF.avg>20||tickN%6)return;
- const M=384;
- for(let i=0;i<r.chunks.length;i++){
-  if(r.chunks[i])continue;
-  const x=(i%r.ccols)*CH,y=((i/r.ccols)|0)*CH;
-  if(x<cx+VW+M&&x+CH>cx-M&&y<cy+VH+M&&y+CH>cy-M){bake(i);break;}}}
+  bake(i);
+  if(!fresh)break;}}
 function drawTerrain(r,cx,cy,k,ox,oy){
  const cols=r.ccols,rows=r.crows;
  const c0=Math.max(0,Math.floor(cx/CH)),c1=Math.min(cols-1,Math.floor((cx+VW)/CH));
@@ -440,19 +434,31 @@ function drawTitle(){
  hill(.86,16,'#3d1c40',5);
  const hx=W*.74,hy=H*.9;
  g.fillStyle='#24102a';ell(g,hx,hy+H*.16,H*.42,H*.17);g.fill();
- blit(HERO,'idle'+(Math.floor(t/9)%8),hx-88,hy-228,176,232,true);
+ g.save();g.translate(hx,hy);g.scale(-4,4);g.translate(-HFX,-HFY);
+ heroDraw(g,{p:'idle',ph:Math.floor(t/9)%8,N:8,wind:{x:0.35,y:0,t:t*0.07}});g.restore();
  lushLeaves(g,W*.02,0,150,70,['#c2643a','#e39a45','#7a2f4a'],7,110);
  lushLeaves(g,W*.98,0,170,80,['#c2643a','#e39a45','#7a2f4a'],19,120);
  for(let i=0;i<30;i++){const h=hash2(i,57),x=(h%1600+t*.3+Math.sin(t*.02+i)*20)%(W+20)-10,y=((h>>>9)%900+t*(i%2?0.35:-0.2)+90000)%H;
   g.globalAlpha=.5+Math.sin(t*.05+i)*.4;g.fillStyle=i%2?'#ffb45e':'#fff0b0';ell(g,x,y,i%2?5:2,2);g.fill();}
  g.globalAlpha=1;}
+/* пружина плаща: догоняет скорость героя и качается при остановке */
+function heroWind(p){
+ const c=p.cl||(p.cl={x:0,y:0,vx:0,vy:0,t:0,last:tickN});
+ const n=Math.min(4,Math.max(0,tickN-c.last));c.last=tickN;
+ const tx=p.dashT>0?1.3:clamp(num(p.vx,0)*p.face/4.5,-0.3,1),ty=(p.ground||p.climb)?0:clamp(num(p.vy,0)/8,-0.7,1);
+ for(let i=0;i<n;i++){c.vx=(c.vx+(tx-c.x)*0.1)*0.8;c.x+=c.vx;c.vy=(c.vy+(ty-c.y)*0.1)*0.8;c.y+=c.vy;c.t+=0.07+Math.abs(c.x)*0.26;}
+ return{x:clamp(c.x,-0.3,1.35),y:clamp(c.y,-0.8,1.1),t:c.t};}
 function drawHeroSprite(p,ghost){
  if(!HERO)return;
  const px=ix(p),py=iy(p),w=44,h=58,x=px+p.w/2-w/2,y=py+p.h-h+2;
  if(!ghost&&p.inv>0&&p.hurtT<=0&&Math.floor(tickN/3)%2===0)return;
  const q=ghost?[1,1,0]:heroPose(p);
  posed(px+p.w/2,py+p.h,q[0],q[1],q[2],function(){
-  blit(HERO,ghost?'dash0':heroFrameName(p),x,y,w,h,p.face<0,ghost?0.32:1);});}
+  if(ghost){blit(HERO,'dash0',x,y,w,h,p.face<0,0.32);return;}
+  const nm=heroFrameName(p),d=HERO_LIST.find(function(z){return z.n===nm;})||HERO_LIST[0];
+  ctx.save();ctx.translate(x+w/2,y+h);if(p.face<0)ctx.scale(-1,1);
+  ctx.scale(w/HERO.fw,h/HERO.fh);ctx.translate(-HERO.fw/2,-HERO.fh);
+  heroDraw(ctx,{p:d.p,ph:d.ph,N:d.N,wind:heroWind(p)});ctx.restore();});}
 function drawChainBadge(){
  if(!run||!player)return;
  const n=run.chain;
@@ -923,8 +929,7 @@ function render(){
     else if(PERF.res>.74){PERF.res=PERF.res>.87?.86:.74;safe(applyViewport);}}}
   else if(PERF.avg<17.5){PERF.fast++;PERF.slow=0;
    if(PERF.fast>320&&PERF.cool===0){PERF.fast=0;PERF.cool=260;
-    if(PERF.res<1){PERF.res=PERF.res<.87?1:.86;safe(applyViewport);}
-    else if(PERF.level>0)PERF.level--;}}}
+    if(PERF.level>0)PERF.level--;}}}
  PERF.last=now;
  const k=num(cv.width/VW,1)||1;
  ctx.setTransform(k,0,0,k,0,0);ctx.globalAlpha=1;ctx.imageSmoothingEnabled=true;
