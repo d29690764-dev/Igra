@@ -53,6 +53,10 @@ const JS_FILES = [
   ['www/js/render.js', ['function drawBG', 'function drawHUD', 'function render(']],
   ['www/js/ui.js', ['const LORE', 'const DIALOG', 'function startRun', 'requestAnimationFrame(loop)']]
 ];
+// Динамические и вспомогательные модули: подключаются инлайн-загрузчиками страниц
+// или лежат как автономные заготовки. В гейт «ровно 8 скриптов» они не входят.
+const EXTRA_JS = ['www/js/intro.js', 'www/js/hall.js', 'www/js/version.js', 'www/hall-world.js'];
+const KNOWN_JS = new Set(JS_FILES.map(j => j[0]).concat(EXTRA_JS));
 // [где определено, где используется, имена] — эвристика, только предупреждения
 const DEPS = [
   ['www/js/art.js', 'www/js/levels.js', ['paintFeature', 'grassRun', 'blobHit', 'segDist', 'trunkW', 'getTiles', 'cellRect']],
@@ -96,6 +100,30 @@ for (const [p] of JS_FILES) {
 }
 
 head('3. ЛИШНИЕ И НЕПРАВИЛЬНО НАЗВАННЫЕ ФАЙЛЫ');
+// Невидимые символы в именах — главная ловушка: файл выглядит как intro.js,
+// а загрузчик получает 404. Показываем их видимыми значками ⍽ (пробелы) и ◌ (zero-width).
+const INVISIBLE_RE = /[\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\u200B\u200C\u200D\u2060\uFEFF]/;
+const showInvisible = (s) => s
+  .replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, '⍽')
+  .replace(/[\u200B\u200C\u200D\u2060\uFEFF\u2028\u2029]/g, '◌')
+  .replace(/ /g, '␣');
+let nameBad = 0;
+for (const f of files) {
+  for (const seg of f.p.split('/')) {
+    if (INVISIBLE_RE.test(seg)) {
+      bad('невидимые символы в имени: ' + showInvisible(f.p),
+        'Переименуй файл, убрав неразрывные пробелы и zero-width символы (показаны как ⍽ и ◌). ' +
+        'Загрузчик ищет имя без них, поэтому файл сейчас не загружается.');
+      nameBad++; break;
+    }
+    if (/^ | $/.test(seg) || /[\x00-\x1f\x7f]/.test(seg)) {
+      bad('пробелы по краям или управляющие символы в имени: ' + showInvisible(f.p),
+        'Переименуй файл: имя не должно начинаться или заканчиваться пробелом.');
+      nameBad++; break;
+    }
+  }
+}
+if (!nameBad) ok('имена файлов без невидимых символов и лишних пробелов');
 let stray = 0;
 for (const p of paths) {
   const low = p.toLowerCase();
@@ -107,11 +135,57 @@ for (const p of paths) {
     bad('файл в корне вместо www/: ' + p, 'Карандаш, впиши полный путь, Commit.'); stray++;
   }
   if (/^(js|css)\//.test(p)) { bad('папка вне www/: ' + p, 'Карандаш, добавь www/ в начало имени, Commit.'); stray++; }
-  if (/^www\/js\/[^/]+\.js$/.test(p) && !JS_FILES.some(j => j[0] === p)) {
-    warn('незнакомый файл ' + p, 'Игра подключает ровно 8 js. Проверь регистр букв.'); stray++;
+  if (/^www\/js\/[^/]+\.js$/.test(p) && !KNOWN_JS.has(p)) {
+    warn('незнакомый файл ' + p, 'Основные 8 js и известные модули (intro, hall, version) проверены. Проверь регистр букв.'); stray++;
   }
 }
 if (!stray) ok('лишних и неправильно названных файлов нет');
+
+// Сбор ссылок на ресурсы — до гейтов: секция 4 использует её, чтобы отличать
+// подключённые модули от мёртвых заготовок, секция 7 проверяет сами пути.
+// Относительные URL внутри JS разрешаются от адреса страницы, а не от каталога
+// самого js-файла. Все страницы игры лежат прямо в www/, поэтому база для JS — www/.
+const isLocalUrl = (u) => !/^(https?:|data:|about:|blob:|javascript:|mailto:|\/\/|#)/i.test(u);
+const stripUrl = (u) => u.split('#')[0].split('?')[0];
+function resolveUrl(baseDir, u) {
+  const out = baseDir ? baseDir.split('/') : [];
+  for (const part of u.split('/')) {
+    if (part === '' || part === '.') continue;
+    if (part === '..') out.pop(); else out.push(part);
+  }
+  return out.join('/');
+}
+const refs = [];
+function collectRefs(from, s) {
+  let m;
+  const reTag = /<(?:script|img|source|audio|video|iframe|link)\b[^>]*?\b(?:src|href)\s*=\s*["']([^"']+)["']/gi;
+  while ((m = reTag.exec(s)) !== null) refs.push({ from, url: m[1], kind: 'tag' });
+  const reSrc = /\.src\s*=\s*["']([^"']+)["']/g;
+  while ((m = reSrc.exec(s)) !== null) refs.push({ from, url: m[1], kind: 'src' });
+  const reFetch = /\bfetch\(\s*["']([^"']+)["']/g;
+  while ((m = reFetch.exec(s)) !== null) refs.push({ from, url: m[1], kind: 'fetch' });
+  const reAudio = /\bnew\s+Audio\(\s*["']([^"']+)["']/g;
+  while ((m = reAudio.exec(s)) !== null) refs.push({ from, url: m[1], kind: 'audio' });
+  const reImport = /\bimport\(\s*["']([^"']+)["']\s*\)/g;
+  while ((m = reImport.exec(s)) !== null) refs.push({ from, url: m[1], kind: 'import' });
+  if (/\.css$/i.test(from)) {
+    const reCss = /url\(\s*["']?([^"')]+)["']?\s*\)/g;
+    while ((m = reCss.exec(s)) !== null) refs.push({ from, url: m[1], kind: 'tag' });
+  }
+}
+for (const p of paths) {
+  if (!/^www\//.test(p) || !/\.(html|js|css)$/i.test(p)) continue;
+  const s = read(p);
+  if (s !== null) collectRefs(p, s);
+}
+const referenced = new Set();
+for (const r of refs) {
+  if (!isLocalUrl(r.url)) continue;
+  const u = stripUrl(r.url);
+  if (!u) continue;
+  const baseDir = /\.js$/i.test(r.from) ? 'www' : r.from.slice(0, r.from.lastIndexOf('/'));
+  referenced.add(resolveUrl(baseDir, u));
+}
 
 head('4. ЦЕЛОСТНОСТЬ И СИНТАКСИС (главный гейт)');
 for (const p of paths) {
@@ -137,6 +211,19 @@ for (const [p, marks] of JS_FILES) {
   if (missing.length) warn(p + ': синтаксис в порядке, но не найдены маркеры ' + missing.join(', '),
     'Возможно, другая версия файла. Если игра работает — можно игнорировать.');
   else ok(p + ' — синтаксис корректен, код полный');
+}
+for (const p of EXTRA_JS) {
+  if (!has(p)) continue;
+  const s = read(p) || '';
+  try { new Function(s); ok(p + ' — синтаксис корректен'); }
+  catch (e) {
+    if (referenced.has(p)) {
+      bad(p + ': ошибка синтаксиса — ' + e.message, 'Файл обрезан при вставке. Вставь его заново целиком.');
+    } else {
+      warn(p + ': ошибка синтаксиса — ' + e.message + ', но файл пока нигде не подключён',
+        'Битая заготовка не ломает игру, но и пользы от неё нет. Восстанови файл целиком или удали его.');
+    }
+  }
 }
 
 head('5. СВЯЗКИ ФАЙЛОВ (подсказка, сборку не блокирует)');
@@ -191,7 +278,43 @@ if (css !== null) {
   else bad('style.css обрезан', 'Вставь CSS-блок целиком.');
 }
 
-head('7. РАЗМЕР МИРА (подсказка)');
+head('7. ПУТИ К РЕСУРСАМ (СТАТИКА И ДИНАМИКА)');
+let pathBad = 0, pathChecked = 0;
+const seenRefs = new Set();
+for (const r of refs) {
+  if (!isLocalUrl(r.url)) continue;
+  const u = stripUrl(r.url);
+  if (!u) continue;
+  const baseDir = /\.js$/i.test(r.from) ? 'www' : r.from.slice(0, r.from.lastIndexOf('/'));
+  const target = resolveUrl(baseDir, u);
+  const key = r.from + '|' + u + '|' + r.kind;
+  if (seenRefs.has(key)) continue;
+  seenRefs.add(key);
+  referenced.add(target);
+  pathChecked++;
+  if (has(target)) continue;
+  // fetch/Audio/import часто необязательны (код переживает их отсутствие),
+  // а script/link/iframe без файла — гарантированная поломка загрузки.
+  if (r.kind === 'fetch' || r.kind === 'audio' || r.kind === 'import') {
+    warn(r.from + ' запрашивает ' + u + ', но файла ' + target + ' нет',
+      'Если это необязательный ресурс и код обрабатывает отказ — можно игнорировать. Иначе добавь файл.');
+  } else {
+    bad(r.from + ' ссылается на ' + u + ', но файла ' + target + ' нет',
+      'Исправь путь или имя файла (проверь невидимые символы в имени, раздел 3).');
+    pathBad++;
+  }
+}
+if (!pathBad) ok('все ' + pathChecked + ' локальных ссылок (теги, .src, fetch) ведут к существующим файлам');
+for (const p of EXTRA_JS) {
+  if (has(p) && !referenced.has(p)) {
+    warn(p + ' есть, но ни одна страница его не подключает',
+      'Модуль лежит мёртвым грузом. Подключи его или удали, если он больше не нужен.');
+  }
+}
+if (has('www/intro.html')) ok('www/intro.html (автономная заставка) на месте');
+else warn('нет www/intro.html', 'Необязательно: автономная страница заставки.');
+
+head('8. РАЗМЕР МИРА (подсказка)');
 const core = read('www/js/core.js');
 if (core !== null) {
   const mrw = /RW\s*=\s*(\d+)/.exec(core), mrh = /RH\s*=\s*(\d+)/.exec(core), mt = /TILE\s*=\s*(\d+)/.exec(core);
@@ -206,7 +329,7 @@ if (core !== null) {
   else if (lv) warn('levels.js без процедурных объектов', 'Обнови levels.js из обновления с большими биомами.');
 }
 
-head('8. НАСТРОЙКИ СБОРКИ');
+head('9. НАСТРОЙКИ СБОРКИ');
 const clean = (s) => s.replace(/^\s*```[a-z]*\s*/i, '').replace(/```\s*$/, '');
 const pkgRaw = read('package.json');
 if (pkgRaw !== null) {
@@ -240,10 +363,10 @@ if (pa !== null) {
   else warn('patch-android.mjs без новой иконки', 'Обнови scripts/patch-android.mjs.');
 }
 
-head('9. ПОВТОРЫ ОБЪЯВЛЕНИЙ МЕЖДУ ФАЙЛАМИ');
+head('10. ПОВТОРЫ ОБЪЯВЛЕНИЙ МЕЖДУ ФАЙЛАМИ');
 const seen = new Map();
 let dup = 0;
-for (const [p] of JS_FILES) {
+for (const p of JS_FILES.map(j => j[0]).concat(['www/js/intro.js', 'www/js/hall.js', 'www/js/version.js'])) {
   const s = read(p);
   if (s === null) continue;
   const reDecl = /^(?:const|let|var|class)\s+([A-Za-z_$][\w$]*)/gm;
