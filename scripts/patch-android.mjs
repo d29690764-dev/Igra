@@ -1,9 +1,9 @@
 // scripts/patch-android.mjs — ландшафт, fullscreen, вибро и НОВАЯ иконка «Шампиньонус»
-// Иконка рисуется попиксельно (без зависимостей): адаптивная, с фоном-свечением,
-// отдельным foreground-слоем и monochrome-слоем для тематических иконок Android 13+.
+// Иконка (барельеф додо) берётся из папки icons/: icon.png, icon-foreground.png,
+// icon-monochrome.png. Все 1024×1024. Зависимостей нет.
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { deflateSync } from 'node:zlib';
+import { deflateSync, inflateSync } from 'node:zlib';
 
 const ROOT = process.cwd(), AND = join(ROOT, 'android'), RES = join(AND, 'app/src/main/res');
 const cfg = JSON.parse(readFileSync(join(ROOT, 'capacitor.config.json'), 'utf8'));
@@ -125,131 +125,52 @@ function png(w, h, rgba) {
     chunk('IHDR', ih), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
-/* ---------- 6.Raster-художник иконки ---------- */
-const S = 512;
-const INK = [18, 32, 26], INK2 = [36, 56, 44], CREAM = [247, 242, 226], CREAM2 = [225, 214, 188],
-  AMBER = [232, 150, 60], GOLD = [245, 196, 85], SPORE = [121, 242, 180], GLOW = [200, 255, 226],
-  MOSS = [62, 125, 76], DEEP = [9, 22, 19], STEEL = [201, 214, 207];
+/* ---------- 6. Загрузка картинок иконки ---------- */
+const S = 1024, BG = [74, 32, 48];
 const cl = (v, a, b) => v < a ? a : (v > b ? b : v);
-function nb() { return new Uint8ClampedArray(S * S * 4); }
-function put(b, x, y, c, a) {
-  if (x < 0 || y < 0 || x >= S || y >= S || a <= 0) return;
-  const i = (y * S + x) * 4, ia = 1 - a;
-  b[i] = c[0] * a + b[i] * ia; b[i + 1] = c[1] * a + b[i + 1] * ia; b[i + 2] = c[2] * a + b[i + 2] * ia;
-  b[i + 3] = cl(b[i + 3] + a * 255, 0, 255);
+function load(name) {
+  const p = [join(ROOT, 'icons', name), join(ROOT, name)].find((f) => existsSync(f));
+  if (!p) throw new Error('нет файла иконки icons/' + name);
+  const f = readFileSync(p), parts = [];
+  let o = 8, w = 0, h = 0, bpp = 4;
+  while (o < f.length) {
+    const len = f.readUInt32BE(o), type = f.toString('ascii', o + 4, o + 8), d = f.subarray(o + 8, o + 8 + len);
+    if (type === 'IHDR') {
+      w = d.readUInt32BE(0); h = d.readUInt32BE(4); bpp = d[9] === 6 ? 4 : 3;
+      if (w !== S || h !== S || d[8] !== 8 || (d[9] !== 6 && d[9] !== 2) || d[12] !== 0)
+        throw new Error(name + ': нужен PNG ' + S + '×' + S + ', 8 бит, RGB или RGBA, без чересстрочности');
+    }
+    if (type === 'IDAT') parts.push(d);
+    o += len + 12;
+  }
+  const raw = inflateSync(Buffer.concat(parts)), line = w * bpp, px = Buffer.alloc(line * h);
+  for (let y = 0; y < h; y++) {
+    const ft = raw[y * (line + 1)];
+    for (let x = 0; x < line; x++) {
+      const i = y * line + x, A = x >= bpp ? px[i - bpp] : 0, B = y ? px[i - line] : 0,
+        C = x >= bpp && y ? px[i - line - bpp] : 0;
+      let v = 0;
+      if (ft === 1) v = A;
+      else if (ft === 2) v = B;
+      else if (ft === 3) v = (A + B) >> 1;
+      else if (ft === 4) {
+        const q = A + B - C, pa = Math.abs(q - A), pb = Math.abs(q - B), pc = Math.abs(q - C);
+        v = pa <= pb && pa <= pc ? A : (pb <= pc ? B : C);
+      }
+      px[i] = (raw[y * (line + 1) + 1 + x] + v) & 255;
+    }
+  }
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    out[i * 4] = px[i * bpp]; out[i * 4 + 1] = px[i * bpp + 1]; out[i * 4 + 2] = px[i * bpp + 2];
+    out[i * 4 + 3] = bpp === 4 ? px[i * bpp + 3] : 255;
+  }
+  return out;
 }
-function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
-function ellipse(b, cx, cy, rx, ry, col, soft, alpha) {
-  soft = soft || 1.6; alpha = alpha === undefined ? 1 : alpha;
-  const x0 = Math.max(0, Math.floor(cx - rx - soft)), x1 = Math.min(S - 1, Math.ceil(cx + rx + soft));
-  const y0 = Math.max(0, Math.floor(cy - ry - soft)), y1 = Math.min(S - 1, Math.ceil(cy + ry + soft));
-  const k = Math.min(rx, ry) / soft;
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    const dx = (x + .5 - cx) / rx, dy = (y + .5 - cy) / ry, d = Math.sqrt(dx * dx + dy * dy);
-    const a = cl((1 - d) * k, 0, 1) * alpha; if (a > 0) put(b, x, y, col, a);
-  }
-}
-function dome(b, cx, cy, rx, ry, c1, c2, cut) {
-  const x0 = Math.max(0, Math.floor(cx - rx - 2)), x1 = Math.min(S - 1, Math.ceil(cx + rx + 2));
-  const y0 = Math.max(0, Math.floor(cy - ry - 2)), y1 = Math.min(S - 1, Math.ceil(cy + cut));
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    const dx = (x + .5 - cx) / rx, dy = (y + .5 - cy) / ry, d = Math.sqrt(dx * dx + dy * dy);
-    let a = cl((1 - d) * Math.min(rx, ry) / 1.6, 0, 1);
-    if (y > cy + cut - 2) a *= cl((cy + cut - y) / 2, 0, 1);
-    if (a <= 0) continue;
-    const t = cl((y - (cy - ry)) / (ry * 1.5), 0, 1);
-    put(b, x, y, mix(c1, c2, t * t), a);
-  }
-}
-function poly(b, pts, c1, c2, ytop, ybot) {
-  let minx = S, maxx = 0, miny = S, maxy = 0;
-  for (const p of pts) { minx = Math.min(minx, p[0]); maxx = Math.max(maxx, p[0]); miny = Math.min(miny, p[1]); maxy = Math.max(maxy, p[1]); }
-  minx = Math.max(0, Math.floor(minx - 2)); maxx = Math.min(S - 1, Math.ceil(maxx + 2));
-  miny = Math.max(0, Math.floor(miny - 2)); maxy = Math.min(S - 1, Math.ceil(maxy + 2));
-  const inside = (px, py) => { let hit = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
-      if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) hit = !hit;
-    } return hit; };
-  for (let y = miny; y <= maxy; y++) for (let x = minx; x <= maxx; x++) {
-    let n = 0;
-    for (let sy = 0; sy < 2; sy++) for (let sx = 0; sx < 2; sx++) if (inside(x + .25 + sx * .5, y + .25 + sy * .5)) n++;
-    if (!n) continue;
-    const t = cl((y - ytop) / Math.max(1, ybot - ytop), 0, 1);
-    put(b, x, y, mix(c1, c2, t), n / 4);
-  }
-}
-function glow(b, cx, cy, r, col, str) {
-  const x0 = Math.max(0, cx - r | 0), x1 = Math.min(S - 1, Math.ceil(cx + r));
-  const y0 = Math.max(0, cy - r | 0), y1 = Math.min(S - 1, Math.ceil(cy + r));
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    const d = Math.hypot(x + .5 - cx, y + .5 - cy) / r; if (d >= 1) continue;
-    put(b, x, y, col, str * (1 - d) * (1 - d));
-  }
-}
-function arc(b, cx, cy, r, a0, a1, w, col, alpha) {
-  const steps = 220;
-  for (let i = 0; i <= steps; i++) {
-    const a = a0 + (a1 - a0) * i / steps;
-    ellipse(b, cx + Math.cos(a) * r, cy + Math.sin(a) * r, w, w, col, 1.2, alpha === undefined ? 1 : alpha);
-  }
-}
-function background(b) {
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const d = Math.hypot(x - 200, y - 150) / 520;
-    let c = mix([46, 92, 68], DEEP, cl(d * 1.25, 0, 1));
-    const shaft = cl(1 - Math.abs((x - y * .55) - 120) / 150, 0, 1);
-    c = mix(c, [120, 190, 140], shaft * .16);
-    put(b, x, y, c, 1);
-  }
-  glow(b, 190, 140, 300, [180, 240, 200], .22);
-  for (let i = 0; i < 46; i++) {
-    const x = (i * 137) % S, y = (i * 271) % S, r = 1.4 + (i % 3);
-    ellipse(b, x, y, r, r, SPORE, 1.2, .10 + (i % 4) * .05);
-  }
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const d = Math.hypot(x - 256, y - 256) / 300;
-    if (d > .72) put(b, x, y, DEEP, cl((d - .72) * 1.5, 0, .55));
-  }
-}
-function hero(b, mono) {
-  const ink = mono ? [255, 255, 255] : INK, ink2 = mono ? [255, 255, 255] : INK2;
-  const cream = mono ? [255, 255, 255] : CREAM, cream2 = mono ? [255, 255, 255] : CREAM2;
-  const cx = 256;
-  if (!mono) glow(b, cx, 300, 210, SPORE, .16);
-  poly(b, [[148, 486], [166, 330], [200, 292], [312, 292], [346, 330], [364, 486],
-    [332, 470], [300, 488], [256, 468], [212, 488], [180, 470]], ink2, ink, 290, 486);
-  if (!mono) {
-    poly(b, [[168, 470], [182, 336], [200, 306], [214, 306], [196, 340], [184, 470]], [70, 118, 88], [40, 70, 54], 300, 470);
-    ellipse(b, 256, 452, 20, 8, MOSS, 3, .5);
-  }
-  ellipse(b, cx, 306, 108, 88, ink, 2);
-  ellipse(b, cx, 312, 76, 62, mono ? [255, 255, 255] : [10, 20, 17], 2);
-  if (!mono) {
-    glow(b, 226, 306, 46, SPORE, .55); glow(b, 288, 306, 46, SPORE, .55);
-    ellipse(b, 226, 306, 17, 22, GLOW, 1.6); ellipse(b, 288, 306, 17, 22, GLOW, 1.6);
-    ellipse(b, 226, 308, 8, 11, SPORE, 1.4); ellipse(b, 288, 308, 8, 11, SPORE, 1.4);
-    ellipse(b, 222, 300, 4, 5, [255, 255, 255], 1.2); ellipse(b, 284, 300, 4, 5, [255, 255, 255], 1.2);
-  } else {
-    ellipse(b, 226, 306, 17, 22, [0, 0, 0], 1.6, 0);
-  }
-  dome(b, cx, 224, 154, 100, cream, cream2, 22);
-  if (!mono) {
-    ellipse(b, 196, 196, 26, 17, AMBER, 2, .85);
-    ellipse(b, 268, 178, 20, 14, AMBER, 2, .8);
-    ellipse(b, 320, 208, 17, 12, AMBER, 2, .75);
-    ellipse(b, 232, 226, 13, 9, GOLD, 2, .7);
-    ellipse(b, 200, 178, 44, 18, [255, 255, 255], 6, .45);
-    ellipse(b, cx, 244, 150, 14, [120, 100, 74], 5, .28);
-  }
-  arc(b, cx, 224, 152, Math.PI * 1.02, Math.PI * 1.98, 3.4, mono ? [255, 255, 255] : INK, .9);
-  if (!mono) {
-    arc(b, 372, 356, 78, Math.PI * 1.06, Math.PI * 1.72, 9, STEEL, 1);
-    arc(b, 372, 356, 78, Math.PI * 1.06, Math.PI * 1.72, 3.4, SPORE, .95);
-    poly(b, [[330, 400], [352, 392], [366, 428], [344, 436]], [122, 96, 71], [70, 54, 40], 390, 436);
-    glow(b, 352, 300, 60, GLOW, .2);
-    for (let i = 0; i < 9; i++) ellipse(b, 120 + (i * 53) % 300, 120 + (i * 97) % 300, 2.6, 2.6, GLOW, 1.4, .5);
-  }
+function solid() {
+  const b = new Uint8ClampedArray(S * S * 4);
+  for (let i = 0; i < b.length; i += 4) b.set([BG[0], BG[1], BG[2], 255], i);
+  return b;
 }
 function roundMask(b, r) {
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
@@ -262,26 +183,25 @@ function roundMask(b, r) {
 }
 function circleMask(b) {
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const d = Math.hypot(x + .5 - 256, y + .5 - 256), a = cl(255 - d + .5, 0, 1);
+    const d = Math.hypot(x + .5 - S / 2, y + .5 - S / 2), a = cl(S / 2 - 1 - d + .5, 0, 1);
     const i = (y * S + x) * 4; b[i + 3] *= a;
   }
 }
 function master(mode) {
-  const b = nb();
-  if (mode === 'bg') { background(b); return b; }
-  if (mode === 'full' || mode === 'round' || mode === 'legacy') { background(b); hero(b, false); }
-  else if (mode === 'fg') { const t = nb(); hero(t, false);
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const sx = (x - 256) / .74 + 256, sy = (y - 256) / .74 + 256;
-      if (sx < 0 || sy < 0 || sx >= S || sy >= S) continue;
-      const si = ((sy | 0) * S + (sx | 0)) * 4, di = (y * S + x) * 4;
-      b[di] = t[si]; b[di + 1] = t[si + 1]; b[di + 2] = t[si + 2]; b[di + 3] = t[si + 3];
-    } return b; }
-  else if (mode === 'mono') { hero(b, true); return b; }
-  else if (mode === 'splash') { for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) put(b, x, y, DEEP, 1);
-    glow(b, 256, 250, 240, [40, 84, 62], .5); hero(b, false); return b; }
+  if (mode === 'bg') return solid();
+  if (mode === 'fg') return load('icon-foreground.png');
+  if (mode === 'mono') return load('icon-monochrome.png');
+  if (mode === 'splash') {
+    const b = solid(), t = load('icon-foreground.png');
+    for (let i = 0; i < b.length; i += 4) {
+      const a = t[i + 3] / 255;
+      for (let k = 0; k < 3; k++) b[i + k] = t[i + k] * a + b[i + k] * (1 - a);
+    }
+    return b;
+  }
+  const b = load('icon.png');
   if (mode === 'round') circleMask(b);
-  if (mode === 'legacy') roundMask(b, 96);
+  if (mode === 'legacy') roundMask(b, S * 3 / 16);
   return b;
 }
 function scale(buf, size) {
@@ -349,7 +269,7 @@ try {
     for (const n of ['ic_launcher_fg', 'ic_launcher_bg', 'ic_launcher_mono'])
       if (!existsSync(join(dd, n + '.png'))) writeFileSync(join(dd, n + '.png'), png(432, 432, scale(M[n.split('_').pop()], 432)));
   }
-} catch (e) { console.warn('icon step skipped:', e.message); }
+} catch (e) { console.error('ошибка иконки:', e.message); process.exit(1); }
 
 /* ---------- 8. Цвет фона иконки: одно определение ---------- */
 try {
@@ -357,7 +277,7 @@ try {
   if (existsSync(vd)) {
     writeFileSync(join(vd, 'ic_launcher_background.xml'), `<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#0D1A18</color>
+    <color name="ic_launcher_background">#4A2030</color>
 </resources>
 `, 'utf8');
     for (const f of readdirSync(vd)) {
