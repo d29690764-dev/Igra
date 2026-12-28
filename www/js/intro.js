@@ -223,7 +223,7 @@
       x += g.measureText(word[i]).width + track * fs;
     }
 
-    var sub = 'ТИХАЯ ГНИЛЬ ЛЕСА';
+    var sub = 'ДОЛГИЙ ПУТЬ ДОМОЙ';
     var sfs = 40, strack = 0.46;
     var sstack = 'Comfortaa,Nunito,"Trebuchet MS","Segoe UI",sans-serif';
     g.font = '700 ' + sfs + 'px ' + sstack;
@@ -955,7 +955,7 @@
       g.globalAlpha = L.sub;
       var sfs = Math.max(10, fs * 0.16);
       g.font = '700 ' + sfs + 'px "Trebuchet MS",sans-serif';
-      var sub = 'Т И Х А Я   Г Н И Л Ь   Л Е С А';
+      var sub = 'Д О Л Г И Й   П У Т Ь   Д О М О Й';
       g.fillStyle = 'rgba(190,150,100,0.85)';
       g.textAlign = 'center';
       g.fillText(sub, w / 2, y0 + fs * 0.62);
