@@ -1,4 +1,4 @@
-// scripts/patch-android.mjs — ландшафт, fullscreen, вибро и НОВАЯ иконка «Шампиньонус»
+// scripts/patch-android.mjs — ландшафт, fullscreen, вибро и НОВАЯ иконка «mr. Дрондариус»
 // Иконка (барельеф додо) берётся из папки icons/: icon.png, icon-foreground.png,
 // icon-monochrome.png. Все 1024×1024. Зависимостей нет.
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, unlinkSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { deflateSync, inflateSync } from 'node:zlib';
 const ROOT = process.cwd(), AND = join(ROOT, 'android'), RES = join(AND, 'app/src/main/res');
 const cfg = JSON.parse(readFileSync(join(ROOT, 'capacitor.config.json'), 'utf8'));
 const APP_ID = cfg.appId || 'com.mycelium.sporecloak';
-const APP_NAME = cfg.appName || 'Шампиньонус';
+const APP_NAME = cfg.appName || 'mr. Дрондариус';
 
 function edit(file, fn) {
   const p = join(AND, file);

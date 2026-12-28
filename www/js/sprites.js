@@ -1,4 +1,4 @@
-// www/js/sprites.js — детализированный Шампиньонус: 56 кадров, отдельные циклы покоя, ходьбы,
+// www/js/sprites.js — детализированный mr. Дрондариус: 56 кадров, отдельные циклы покоя, ходьбы,
 // лазания, стены, скольжения, приземления, удара. Плюс твари, Матерь, NPC, объекты, иконки.
 'use strict';
 function sheet(list,fw,fh,cols,fn){const rows=Math.ceil(list.length/cols),o=mk(cols*fw*ART,rows*fh*ART),g=o.g,map={};
