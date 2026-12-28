@@ -1,4 +1,4 @@
-// www/js/intro.js — кинематографическая заставка «ШАМПИНЬОНУС».
+// www/js/intro.js — кинематографическая заставка «MR. ДРОНДАРИУС».
 // Пять слоёв: объёмный дым (raymarch по 3D-шуму), скользящий тёплый свет,
 // бронзовые буквы с фаской по SDF, угли-частицы, линии рамки + зерно/виньетка.
 // WebGL2 (HDR, bloom, 3D-текстура шума). Нет WebGL2 → полноценный Canvas2D-дубль.
@@ -76,7 +76,7 @@
     '<button class="siBtn" id="siSnd" type="button">&#9834; ЗВУК</button>' +
     '<button class="siBtn" id="siSkip" type="button">ПРОПУСТИТЬ</button>' +
     '<button class="siBtn" id="siAgain" type="button">ПОВТОРИТЬ</button>' +
-    '<div id="siMark">ШАМПИНЬОНУС · ЗАСТАВКА</div>' +
+    '<div id="siMark">MR. ДРОНДАРИУС · ЗАСТАВКА</div>' +
     '<div id="siHint">ТАП ИЛИ ЛЮБАЯ КЛАВИША — ПРОПУСТИТЬ</div>' +
     '<div id="siLoad">ГОТОВИМ ЗАСТАВКУ<div id="siBar"><i></i></div></div>' +
     '</div>';
@@ -204,7 +204,7 @@
     g.fillStyle = '#000'; g.fillRect(0, 0, AW, AH);
     g.fillStyle = '#fff'; g.textBaseline = 'alphabetic';
 
-    var word = 'ШАМПИНЬОНУС';
+    var word = 'MR. ДРОНДАРИУС';
     var stack = 'Georgia,"Palatino Linotype","Times New Roman",serif';
     function measure(fs, track) {
       g.font = '700 ' + fs + 'px ' + stack;
@@ -913,9 +913,16 @@
     var fs = Math.min(w * 0.088, h * 0.20);
     var track = fs * 0.17;
     g.font = '700 ' + fs + 'px Georgia,"Times New Roman",serif';
-    var word = 'ШАМПИНЬОНУС', tw = 0, k;
+    var word = 'MR. ДРОНДАРИУС', tw = 0, k;
     for (k = 0; k < word.length; k++) tw += g.measureText(word[k]).width;
     tw += track * (word.length - 1);
+    if (tw > w * 0.92) {
+      fs *= (w * 0.92) / tw; track = fs * 0.17;
+      g.font = '700 ' + fs + 'px Georgia,"Times New Roman",serif';
+      tw = 0;
+      for (k = 0; k < word.length; k++) tw += g.measureText(word[k]).width;
+      tw += track * (word.length - 1);
+    }
     var x0 = (w - tw) / 2, y0 = h * 0.52;
     var lx = (L.light * 0.5 + 0.5);
     for (k = 0; k < word.length; k++) {

@@ -1,4 +1,4 @@
-// scripts/check-repo.mjs · ШАМПИНЬОНУС
+// scripts/check-repo.mjs · MR. ДРОНДАРИУС
 // Жёсткий гейт: наличие файлов, обрезки, кавычки, синтаксис JS, JSON, порядок скриптов, DOM-id.
 // Подсказки (маркеры имён, связки файлов, размер мира) — только предупреждения.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -78,7 +78,7 @@ const IDS = ['screen', 'frame', 'stage', 'rotate', 'topbar', 'btnSound', 'btnPau
   'segDiff', 'segQual', 'segToggles', 'diffDesc', 'upList', 'mycBal', 'codexTabs', 'codexBody',
   'relicCards', 'deadSub', 'deadStats', 'winSub', 'winStats', 'titleInfo', 'pauseInfo'];
 
-console.log(C.b + '\nШАМПИНЬОНУС — проверка репозитория\n' + C.x);
+console.log(C.b + '\nMR. ДРОНДАРИУС — проверка репозитория\n' + C.x);
 head('ФАЙЛЫ, КОТОРЫЕ СЕЙЧАС ЕСТЬ В РЕПОЗИТОРИИ');
 for (const f of files) {
   if (f.dir) console.log(C.d + '  ' + f.p + '/' + C.x);
@@ -348,8 +348,8 @@ if (capRaw !== null) {
     else bad('webDir должен быть "www"', 'Иначе в APK попадёт не игра.');
     if (/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/i.test(String(cap.appId || ''))) ok('appId корректен: ' + cap.appId);
     else bad('неверный appId', 'Пример: com.mycelium.sporecloak');
-    if (String(cap.appName || '').indexOf('Шампиньонус') >= 0) ok('appName: Шампиньонус');
-    else warn('appName ещё старый', 'Поставь "appName": "Шампиньонус". appId НЕ меняй — иначе сохранения не перенесутся.');
+    if (String(cap.appName || '').indexOf('mr. Дрондариус') >= 0) ok('appName: mr. Дрондариус');
+    else warn('appName ещё старый', 'Поставь "appName": "mr. Дрондариус". appId НЕ меняй — иначе обновления APK не встанут поверх, а сохранения не перенесутся.');
   } catch (e) { bad('capacitor.config.json не читается как JSON — ' + e.message, 'Вставь чистый JSON.'); }
 }
 const wf = read('.github/workflows/build-apk.yml');
@@ -381,6 +381,29 @@ for (const p of JS_FILES.map(j => j[0]).concat(['www/js/intro.js', 'www/js/hall.
   }
 }
 if (!dup) ok('конфликтующих объявлений нет');
+
+head('11. ИМЯ ИГРЫ (mr. Дрондариус)');
+let brandBad = 0;
+for (const p of paths) {
+  if (!/^www\//.test(p) || !/\.(html|js|css)$/i.test(p)) continue;
+  const s = read(p);
+  if (s !== null && /шампиньонус/i.test(s)) {
+    bad('старое имя «Шампиньонус» осталось в ' + p,
+      'Замени на «mr. Дрондариус» (в заголовках допустимо MR. ДРОНДАРИУС). Технические ключи сохранений не трогай.');
+    brandBad++;
+  }
+}
+if (!brandBad) ok('старых упоминаний «Шампиньонус» в www/ нет');
+const idxHtml = read('www/index.html') || '';
+const titleM = /<title>([^<]*)<\/title>/i.exec(idxHtml);
+const h1M = /<h1>([^<]*)<\/h1>/i.exec(idxHtml);
+if (titleM && /дрондариус/i.test(titleM[1])) ok('title страницы: ' + titleM[1].trim());
+else bad('в <title> нет имени «Дрондариус»', 'Обнови <title> в www/index.html.');
+if (h1M && /дрондариус/i.test(h1M[1])) ok('титульный экран: ' + h1M[1].trim());
+else bad('в <h1> титульного экрана нет имени «Дрондариус»', 'Обнови <h1> в www/index.html.');
+const introJs = read('www/js/intro.js') || '';
+if (/дрондариус/i.test(introJs)) ok('заставка показывает новое имя');
+else bad('заставка без имени «Дрондариус»', 'Обнови слово титула в www/js/intro.js.');
 
 head('ИТОГ');
 console.log('  проверок пройдено: ' + passed + ', ошибок: ' + errors.length + ', предупреждений: ' + warns.length);
