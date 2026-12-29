@@ -49,11 +49,11 @@ function genWorld(depth) {
     cells[key(x, y)] = r; list.push(r); return r;
   }
   add(0, 0).kind = 'hub';
-  const target = Math.min(15, 8 + depth * 2);
+  const target = Math.min(24, 14 + depth * 2);
   let guard = 0;
   while (list.length < target && guard++ < 900) {
     const b = pick(list), d = pick(dirs), nx = b.gx + d[0], ny = b.gy + d[1];
-    if (cells[key(nx, ny)] || Math.abs(nx) > 3 || Math.abs(ny) > 3) continue;
+    if (cells[key(nx, ny)] || Math.abs(nx) > 4 || Math.abs(ny) > 4) continue;
     add(nx, ny);
   }
   list.forEach(function (r) { r.dist = 99; });
