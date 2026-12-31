@@ -55,7 +55,7 @@ const JS_FILES = [
 ];
 // Динамические и вспомогательные модули: подключаются инлайн-загрузчиками страниц
 // или лежат как автономные заготовки. В гейт «ровно 8 скриптов» они не входят.
-const EXTRA_JS = ['www/js/zones.js', 'www/js/intro.js','www/js/menuscene.js', 'www/js/menumenu.js', 'www/js/hall.js', 'www/js/version.js', 'www/hall-world.js', 'www/js/biomes.js', 'www/js/atmosphere.js'];
+const EXTRA_JS = ['www/js/zones.js', 'www/js/prologue.js', 'www/js/intro.js','www/js/menuscene.js', 'www/js/menumenu.js', 'www/js/hall.js', 'www/js/version.js', 'www/hall-world.js', 'www/js/biomes.js', 'www/js/atmosphere.js'];
 const KNOWN_JS = new Set(JS_FILES.map(j => j[0]).concat(EXTRA_JS));
 // [где определено, где используется, имена] — эвристика, только предупреждения
 const DEPS = [
