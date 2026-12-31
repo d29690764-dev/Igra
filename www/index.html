@@ -66,6 +66,10 @@
 <body>
 <style>html{background:#000}</style>
 <div id="bootVeil" style="position:fixed;inset:0;background:#000;z-index:2147483647"></div>
+<script>window.__bootIntro=function(){if(document.getElementById('siBoot'))return;var s=document.createElement('script');s.id='siBoot';s.src='js/intro.js';document.body.appendChild(s);};</script>
+<script>(function(){var s=document.createElement('script');s.src='js/prologue.js';s.onerror=function(){window.__bootIntro();var v=document.getElementById('bootVeil');if(v)v.remove();};document.body.appendChild(s);})();</script>
+<script>setTimeout(function(){if(!window.__prologuePainted){var v=document.getElementById('bootVeil');if(v)v.remove();var p=document.getElementById('plRoot');if(p)p.remove();window.__bootIntro();}},4500);</script>
+<script>setTimeout(function(){var v=document.getElementById('bootVeil');if(v)v.remove();var p=document.getElementById('plRoot');if(p)p.remove();window.__bootIntro();},11000);</script>
 <div id="stage"><div id="frame">
   <canvas id="screen" width="960" height="540"></canvas>
 
@@ -206,7 +210,7 @@
 <script src="js/render.js"></script>
 <script>(function(){var s=document.createElement("script");s.src="js/zones.js";document.body.appendChild(s);})();</script>
 <script src="js/ui.js"></script>
-<script>(function(){var s=document.createElement('script');s.src='js/intro.js';document.body.appendChild(s);})();</script>
+<!-- intro.js подключает пролог через __bootIntro -->
 <script>(function(){var s=document.createElement('script');s.src='js/hall.js';document.body.appendChild(s);})();</script>
 <script>(function(){var s=document.createElement('script');s.src='js/menuscene.js';s.onload=function(){window.MenuScene&&MenuScene.mount(document.getElementById('ovTitle'));};document.body.appendChild(s);})();</script>
 <script>(function(){var s=document.createElement('script');s.src='js/menumenu.js';s.onload=function(){window.MenuMenu&&MenuMenu.mount(document.getElementById('ovTitle'));};document.body.appendChild(s);})();</script>
